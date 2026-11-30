@@ -4,7 +4,7 @@ Computes the open watershed map (nested watershed polygons + IDs) from J-FlwDir.
 
 ## Stack
 
-Python 3.12 + uv (pyflwdir, rasterio, numpy). Lint/format: ruff. Tests: pytest. Run everything through the root alias; the `package.json` scripts call `uv run`.
+Python 3.12–3.13 + uv (pyflwdir, rasterio, fiona, numpy). `requires-python` stops below 3.14 because fiona has no 3.14 wheel and CI has no GDAL to build it. Lint/format: ruff. Tests: pytest. Run everything through the root alias; the `package.json` scripts call `uv run`.
 
 ## Commands (from the repo root)
 

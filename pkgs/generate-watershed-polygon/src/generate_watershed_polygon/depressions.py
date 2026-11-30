@@ -106,19 +106,16 @@ def pit_key(lon: float, lat: float) -> tuple[float, float]:
     return round(lon, 6), round(lat, 6)
 
 
-def dep_links(
-    deps: list[DepressionInfo], labels: np.ndarray, transform: Affine
-) -> tuple[list[Spill], list[DepressionInfo]]:
-    """Depressions of the table on this mosaic: (joined spills, closed ones).
+def dep_links(deps: list[DepressionInfo], labels: np.ndarray, transform: Affine) -> list[Spill]:
+    """Spills of the table's joined depressions on this mosaic.
 
     A joined depression is the label at its inner rim cell, spilling into the label at its
     outer rim cell; both cells must lie on the mosaic.
     """
     rows, cols = labels.shape
-    joined, closed = [], []
+    joined = []
     for d in deps:
         if d.closed:
-            closed.append(d)
             continue
         (ir, sr), (ic, sc) = rowcol(transform, [d.in_lon, d.spill_lon], [d.in_lat, d.spill_lat])
         if min(ir, sr, ic, sc) < 0 or max(ir, sr) >= rows or max(ic, sc) >= cols:
@@ -126,11 +123,4 @@ def dep_links(
         pit, target = int(labels[ir, ic]), int(labels[sr, sc])
         if pit > 0 and target > 0 and pit != target:
             joined.append(Spill(pit, target, int(sr), int(sc), d.height))
-    return joined, closed
-
-
-def joined_from_table(
-    deps: list[DepressionInfo], labels: np.ndarray, transform: Affine, main_label: int
-) -> list[Spill]:
-    """Depressions of the table that overflow into basin ``main_label``."""
-    return [s for s in dep_links(deps, labels, transform)[0] if s.target == main_label]
+    return joined

@@ -50,7 +50,6 @@ from .raster import (
     available_tiles,
     cell_area_km2,
     neighbourhood,
-    parse_tile,
     read_mosaic,
     tile_of,
     tiles_to_add,
@@ -218,7 +217,7 @@ def _grow_cc(ctx: Ctx, kind: str, seed: tuple[float, float], tiles: tuple[str, .
     available = available_tiles(ctx.raw_dir)
     while True:
         a = Analysis(ctx.raw_dir, tiles, available, ctx.deps, SYSTEM_MIN_KM2)
-        cc, items = _connected(a, ctx, kind)
+        cc, items = a.connected_units(_mask(a, ctx, kind))
         r, c = rowcol(a.transform, *seed)
         cid = int(cc[r, c])
         item = items[cid]
@@ -229,25 +228,25 @@ def _grow_cc(ctx: Ctx, kind: str, seed: tuple[float, float], tiles: tuple[str, .
         del a, cc
 
 
-def _connected(a: Analysis, ctx: Ctx, kind: str):
+def _mask(a: Analysis, ctx: Ctx, kind: str) -> np.ndarray:
+    """Cells of the coast groups or of the islands on this mosaic."""
     flag = a.flag_raster(ctx.flags)
-    mask = a.small_mask(flag) if kind == "coast_group" else a.island_mask(flag)
-    del flag
-    return a.connected_units(mask)
+    return a.small_mask(flag) if kind == "coast_group" else a.island_mask(flag)
 
 
 def _connected_units(
     ctx: Ctx, a: Analysis, tile: str, kind: str, first: int, warnings: list[str]
 ) -> list[Unit | Job]:
     """Coast groups or islands whose reference cell lies in ``tile``."""
-    cc, items = _connected(a, ctx, kind)
+    mask = _mask(a, ctx, kind)
+    cc, items = a.connected_units(mask)
     out: list[Unit | Job] = []
     for cid, item in items.items():
         if item.ref is None:
             warnings.append(f"{kind} without a pit on {a.tiles}")
             continue
         if tile_of(*xy(a.transform, *item.ref)) != tile:
-            continue
+            continue  # (a coast group's pieces in this tile are seeded below)
         if item.incomplete:
             seed = tuple(map(float, xy(a.transform, *item.ref)))
             out.append(Job(tile, kind, seed, a.tiles))
@@ -256,6 +255,16 @@ def _connected_units(
             out.append(
                 _cc_unit(a, cc, cid, item.slc, item.ref, kind, placeholder, ctx.generated_at)
             )
+    if kind == "coast_group":
+        # The reference cell of an incomplete component may be in another tile although the
+        # cut mosaic only glued two real groups together: defer one job per piece with a pit
+        # here. A grown job whose group has its reference elsewhere returns None, and the
+        # same group found twice is built once (``finish_tile``).
+        have = {job.seed for job in out if isinstance(job, Job)}
+        for r, c in a.split_seeds(mask, cc, items, tile):
+            seed = tuple(map(float, xy(a.transform, r, c)))
+            if seed not in have:
+                out.append(Job(tile, kind, seed, a.tiles))
     return out
 
 
@@ -350,11 +359,24 @@ def _peak_mb() -> int:
     return round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024)
 
 
+def _once(units: list[Unit]) -> list[Unit]:
+    """Drop a coast group or island found by more than one job (same reference cell)."""
+    seen: set[tuple] = set()
+    out = []
+    for u in units:
+        key = (u.kind, u.props["outlet_lon"], u.props["outlet_lat"])
+        if u.kind != "basin" and key in seen:
+            continue
+        seen.add(key)
+        out.append(u)
+    return out
+
+
 def finish_tile(
     ctx: Ctx, p: Partial, built: list[tuple[Unit | None, list[str], float]], job_peak_mb: int = 0
 ) -> dict:
     """Add the units of the deferred jobs, give IDs and write the tile's files."""
-    units = p.units + [u for u, _, _ in built if u is not None]
+    units = _once(p.units + [u for u, _, _ in built if u is not None])
     warnings = p.warnings + [w for _, ws, _ in built for w in ws]
     seconds = p.seconds + sum(t for _, _, t in built)
     summary = _write_tile(
@@ -489,9 +511,10 @@ def _job(args) -> tuple[tuple[Unit | None, list[str], float], int]:
     return run_job(job, ctx), _peak_mb()
 
 
-def _near(tile: str, targets: set[str], distance: int) -> bool:
-    lat, lon = parse_tile(tile)
-    return any(max(abs(lat - tl), abs(lon - tn)) <= distance for tl, tn in map(parse_tile, targets))
+def missing_pits(scans: dict[str, TileScan], known: dict) -> list[tuple[float, float]]:
+    """Every depression pit of the country that is not resolved yet, whatever ``--tiles`` is: a
+    basin grown from a target tile can reach depressions far outside it."""
+    return [p for _, s in sorted(scans.items()) for p in s.pits if pit_key(*p) not in known]
 
 
 def _executor(workers: int) -> ProcessPoolExecutor:
@@ -544,12 +567,7 @@ def run(
         if cache.exists():
             for d in json.loads(cache.read_text()):
                 known[pit_key(d["pit_lon"], d["pit_lat"])] = DepressionInfo(**d)
-        wanted = [
-            p
-            for t, s in sorted(scans.items())
-            for p in s.pits
-            if _near(t, targets, 2) and pit_key(*p) not in known
-        ]
+        wanted = missing_pits(scans, known)
         if wanted:
             print(f"resolving {len(wanted)} depressions ...", flush=True)
             for d in pool.map(_resolve, [(raw_dir, p) for p in wanted]):

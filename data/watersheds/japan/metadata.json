@@ -299,6 +299,7 @@
     "max_tile_rss_mb": 25792
   },
   "class_a": {
+    "published_area_credit": "国土交通省「日本の川」の流域面積",
     "systems": 109,
     "matched": 109,
     "within_5pct": 78,

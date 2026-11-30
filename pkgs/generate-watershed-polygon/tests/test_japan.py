@@ -15,12 +15,14 @@ from rasterio.transform import from_origin
 from generate_watershed_polygon.build import FIELDS
 from generate_watershed_polygon.class_a import match_class_a
 from generate_watershed_polygon.components import scan_tile, system_flags
-from generate_watershed_polygon.depressions import DepressionInfo
+from generate_watershed_polygon.depressions import DepressionInfo, pit_key
 from generate_watershed_polygon.japan import (
     Ctx,
+    Job,
     Unit,
     assign_ids,
     finish_tile,
+    missing_pits,
     plan_tile,
     process_tile,
     run_job,
@@ -305,10 +307,20 @@ def test_merge_combines_tiles_and_a_rerun_replaces_only_its_tile(single, tmp_pat
     ctx, _ = single
     local = ctx.out_dir
     (local / "depressions.json").write_text(json.dumps([asdict(d) for d in ctx.deps]))
-    # A second tile's result, as if from another run.
-    for suffix in ("csv", "json"):
-        text = (local / f"n35e139.{suffix}").read_text().replace("n35e139", "n35e138")
-        (local / f"n35e138.{suffix}").write_text(text)
+    # A second tile's result, as if from another run, one degree west (distinct outlets).
+    (local / "n35e138.json").write_text(
+        (local / "n35e139.json").read_text().replace("n35e139", "n35e138")
+    )
+    with (local / "n35e139.csv").open(newline="") as f:
+        moved = list(csv.DictReader(f))
+    for r in moved:
+        r["watershed_id"] = r["watershed_id"].replace("n35e139", "n35e138")
+        r["parent_id"] = r["parent_id"].replace("n35e139", "n35e138")
+        r["outlet_lon"] = str(float(r["outlet_lon"]) - 1)
+    with (local / "n35e138.csv").open("w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=FIELDS)
+        w.writeheader()
+        w.writerows(moved)
     systems = tmp_path / "systems.csv"
     systems.write_text(
         "code,name,published_area_km2,mouth_lon,mouth_lat,source_url,note\n"
@@ -403,3 +415,75 @@ def test_committed_class_a_validation_explains_every_large_difference():
         and not r["note"]
     ]
     assert unexplained == []
+
+
+# -- a coast group that no tile would build (cut mosaic glues two real groups) --------------
+
+
+def _glued_groups(tmp_path):
+    """A river along row 3 of n35e139..n35e142 with its only mouth (upa 50) in n35e142. Two
+    one-cell coast groups sit beside it: G1 in n35e139 (upa 3) and the larger G2 in n35e140
+    (upa 5). On the 3×3 mosaic of n35e139 or n35e140 the river is cut at the east edge with a
+    small upa there, so it looks SMALL and glues G1 and G2 into one component whose reference
+    (G2's mouth) is not in n35e139."""
+    river = _tile({3: "EEEEEEEE"})
+    g1 = river.copy()
+    g1[2, 3] = 0
+    g2 = river.copy()
+    g2[2, 3] = 0
+    mouth = _tile({3: "EEEo...."})
+    raw = make_raw(
+        tmp_path / "raw",
+        {
+            "n35e139": (g1, {(2, 3): 3.0}),
+            "n35e140": (g2, {(2, 3): 5.0}),
+            "n35e141": (river, {}),
+            "n35e142": (mouth, {(3, 3): 50.0}),
+        },
+    )
+    return ctx_for(raw, tmp_path / "out")
+
+
+def test_a_group_glued_to_a_bigger_one_by_a_cut_river_is_still_built(tmp_path):
+    ctx = _glued_groups(tmp_path)
+    tiles = ("n35e139", "n35e140", "n35e141", "n35e142")
+    summaries = {t: process_tile(t, ctx) for t in tiles}
+    groups = {t: s["units_level1"].get("coast_group", 0) for t, s in summaries.items()}
+    assert groups == {"n35e139": 1, "n35e140": 1, "n35e141": 0, "n35e142": 0}
+    total = sum(float(r["area_km2"]) for t in tiles for r in level1(ctx, t))
+    assert total == pytest.approx(sum(s["land_km2"] for s in summaries.values()), abs=1e-2)
+
+
+def test_the_glued_group_is_deferred_by_the_tile_that_holds_its_pit(tmp_path):
+    ctx = _glued_groups(tmp_path)
+    (job,) = plan_tile("n35e139", ctx).jobs
+    assert (job.kind, job.tile, job.seed) == ("coast_group", "n35e139", cell(2, 3, 139, 35))
+
+
+def test_a_grown_coast_group_job_returns_its_unit_or_none(tmp_path):
+    ctx = _glued_groups(tmp_path)
+    (job,) = plan_tile("n35e139", ctx).jobs
+    unit, _, _ = run_job(job, ctx)
+    assert unit is not None and unit.grown and unit.kind == "coast_group"
+    assert unit.props["outlet_lon"] == pytest.approx(cell(2, 3, 139, 35)[0])
+    # Seeded at G2 but claimed by n35e139: G2's reference is in n35e140, so no unit here.
+    stray = Job("n35e139", "coast_group", cell(2, 3, 140, 35), job.start)
+    assert run_job(stray, ctx)[0] is None
+
+
+def test_a_group_found_by_two_jobs_is_built_once(tmp_path):
+    ctx = _glued_groups(tmp_path)
+    p = plan_tile("n35e140", ctx)
+    (job,) = p.jobs
+    summary = finish_tile(ctx, p, [run_job(job, ctx), run_job(job, ctx)])
+    assert summary["units_level1"] == {"coast_group": 1}
+
+
+def test_every_unresolved_pit_is_resolved_whatever_the_target_tiles():
+    class Scan:
+        def __init__(self, pits):
+            self.pits = pits
+
+    scans = {"n35e139": Scan([(139.5, 35.5)]), "n43e141": Scan([(141.5, 43.5), (141.6, 43.6)])}
+    known = {pit_key(141.5, 43.5): object()}
+    assert missing_pits(scans, known) == [(139.5, 35.5), (141.6, 43.6)]

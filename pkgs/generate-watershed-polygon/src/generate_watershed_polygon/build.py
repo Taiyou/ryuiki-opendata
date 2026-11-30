@@ -13,7 +13,7 @@ from affine import Affine
 from rasterio.features import shapes
 from rasterio.transform import rowcol, xy
 
-from .depressions import DepressionInfo, Spill, joined_depressions, joined_from_table
+from .depressions import DepressionInfo, Spill, dep_links, joined_depressions
 from .hierarchy import units
 from .names import burn_streams, load_streams, main_stem, pick_name, w05_paths
 from .raster import (
@@ -123,26 +123,30 @@ def _basin(
     """
     d8, transform = read_mosaic(raw_dir, "dir", tiles)
     upa, _ = read_mosaic(raw_dir, "upa", tiles)
-    elv, _ = read_mosaic(raw_dir, "elv", tiles)
     d8 = d8.astype("uint8")
 
     flw = pyflwdir.from_array(d8, ftype="d8", transform=transform, latlon=True)
     labels = flw.basins()
-    if exact:
-        mr, mc = rowcol(transform, *system.mouth)
-    else:
-        mr, mc = snap_mouth(upa, transform, *system.mouth)
+    mr, mc = _mouth_cell(system, upa, transform, exact)
     main_label = int(labels[mr, mc])
     if main_label == 0:
         raise ValueError(f"{system.slug}: no basin near the mouth {system.mouth} in tiles {tiles}")
 
     if depressions is None:
+        elv, _ = read_mosaic(raw_dir, "elv", tiles)
         pit_labels = {int(v) for v in np.unique(labels[d8 == 255])} - {0}
         joined = [s for s in joined_depressions(labels, elv, pit_labels) if s.target == main_label]
     else:
-        joined = joined_from_table(depressions, labels, transform, main_label)
+        joined = [s for s in dep_links(depressions, labels, transform) if s.target == main_label]
     mask = np.isin(labels, [main_label, *(s.pit for s in joined)])
     return _Basin(tiles, d8, upa, transform, labels, main_label, joined, mask)
+
+
+def _mouth_cell(system: RiverSystem, upa: np.ndarray, transform: Affine, exact: bool):
+    """The mouth cell: the given cell itself, or snapped to the largest upstream area."""
+    if exact:
+        return rowcol(transform, *system.mouth)
+    return snap_mouth(upa, transform, *system.mouth)
 
 
 def find_basin(
@@ -200,10 +204,7 @@ def find_basin(
 
     # A tile missing from data/raw is taken as sea. If one was simply not downloaded, the basin
     # comes out cut short: J-FlwDir's own upstream area at the mouth gives that away.
-    if exact:
-        mr, mc = rowcol(b.transform, *system.mouth)
-    else:
-        mr, mc = snap_mouth(b.upa, b.transform, *system.mouth)
+    mr, mc = _mouth_cell(system, b.upa, b.transform, exact)
     expected = float(b.upa[mr, mc])
     got = float(cell_area_km2(b.mask.shape, b.transform)[b.labels == b.main_label].sum())
     if check_upa and got < expected * (1 - UPA_TOLERANCE):

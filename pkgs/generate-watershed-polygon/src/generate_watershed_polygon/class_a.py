@@ -31,6 +31,7 @@ VALIDATION_FIELDS = [
     "code",
     "name",
     "published_area_km2",
+    "published_area_source",
     "watershed_id",
     "computed_name",
     "area_km2",
@@ -97,6 +98,7 @@ def match_class_a(
             code=s["code"],
             name=s["name"],
             published_area_km2=s["published_area_km2"],
+            published_area_source=s.get("source_url", ""),
             cause=note.get("cause", ""),
             note=note.get("note", ""),
         )

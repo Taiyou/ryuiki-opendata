@@ -64,7 +64,7 @@ class Analysis:
         self.cls[1:] = np.where(
             self.pd8 == 255, DEP, np.where(self.pupa >= system_min_km2, SYSTEM, SMALL)
         )
-        self.links, _ = dep_links(deps, self.labels, self.transform)
+        self.links = dep_links(deps, self.labels, self.transform)
         for s in self.links:
             self.cls[s.pit] = self.cls[s.target]
         self._open_edge: np.ndarray | None = None
@@ -193,3 +193,31 @@ class Analysis:
             if slc is not None
         }
         return cc, items
+
+    def split_seeds(
+        self, mask: np.ndarray, cc: np.ndarray, items: dict[int, CCItem], tile: str
+    ) -> list[tuple[int, int]]:
+        """Pits in ``tile`` that may start a unit the mosaic hides inside a bigger component.
+
+        A basin cut by the mosaic edge is classed from the upa at its edge cell, so a big river
+        can look SMALL here and glue unrelated coast groups into one incomplete component
+        (whose single reference cell may lie in another tile). Without the cut basins, the
+        component falls into pieces that are each part of one real group: one seed per piece
+        (its best pit in ``tile``) lets a growing mosaic find the group's real reference.
+        """
+        glued = np.zeros(len(self.cls), dtype=bool)
+        cut = np.fromiter(self.edge_labels(), dtype=np.int64)
+        glued[cut[~np.isin(self.pd8[cut - 1], (0, 255))]] = True
+        pieces, _ = ndimage.label(mask & ~glued[self.labels], structure=EIGHT)
+        piece = pieces[self.pr, self.pc]
+        open_ids = [i for i, it in items.items() if it.incomplete]
+        sel = np.nonzero(
+            self._pit_in(self.window(tile)) & (piece > 0) & np.isin(cc[self.pr, self.pc], open_ids)
+        )[0]
+        order = sel[
+            np.lexsort(
+                (self.pc[sel], self.pr[sel], -self.pupa[sel], self.pd8[sel] != 0, piece[sel])
+            )
+        ]
+        _, first = np.unique(piece[order], return_index=True)
+        return [(int(self.pr[order[k]]), int(self.pc[order[k]])) for k in first]

@@ -86,6 +86,8 @@ done <<<"$ALL_PKGS"
 for d in pkgs/*/; do
   d=${d%/}
   [ -d "$d" ] || continue
+  # Leftovers that are only gitignored files (.venv, out/ after a branch switch) are not packages.
+  [ -n "$(git ls-files --cached --others --exclude-standard -- "$d" | head -n 1)" ] || continue
   [ -f "$d/package.json" ] || STRUCT_ERRORS+=("$d: no package.json, so pnpm (and verify) cannot see it")
 done
 

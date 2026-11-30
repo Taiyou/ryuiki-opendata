@@ -1,7 +1,7 @@
 ---
 
 name: reviewer
-description: Read-only reviewer for a ryuiki-opendata diff. Use after implementation and before commit/PR (the /ship skill calls it). Give it the diff range or PR number and the acceptance criteria — not your own conclusions. Checks correctness, data/licence invariants, and watershed-ID stability. Returns findings only; never edits.
+description: Read-only reviewer for a ryuiki-opendata diff. Use after implementation and before commit/PR (the /execute skill calls it). Give it the diff range or PR number and the acceptance criteria — not your own conclusions. Checks correctness, data/licence invariants, and watershed-ID stability. Returns findings only; never edits.
 tools: Read, Grep, Glob, Bash
 ---
 

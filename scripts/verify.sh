@@ -22,7 +22,7 @@
 #   scripts/verify.sh --list     # print the plan without running it
 #
 # Used by humans, the Claude Code Stop hook (.claude/hooks/stop-verify.sh),
-# the /ship skill, and CI (.github/workflows/check.yml).
+# the /execute skill, and CI (.github/workflows/check.yml).
 
 set -uo pipefail
 

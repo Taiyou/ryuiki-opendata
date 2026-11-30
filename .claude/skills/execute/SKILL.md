@@ -1,10 +1,10 @@
 ---
 
-name: ship
-description: ryuiki-opendata の実装ループを最後まで回す — issue/依頼から受け入れ基準を決め、worktree で実装し、scripts/verify.sh が通るまで直し、セルフレビュー後にコミット・push・PR 作成、そのまま /pr-watch に引き継ぐ。「実装して PR まで」「この issue やって」「ship して」で使う。
+name: execute
+description: ryuiki-opendata の実装ループを最後まで回す — issue/依頼から受け入れ基準を決め、worktree で実装し、scripts/verify.sh が通るまで直し、セルフレビュー後にコミット・push・PR 作成、そのまま /pr-watch に引き継ぐ。「実装して PR まで」「この issue やって」「execute して」で使う。
 ---
 
-# /ship — 実装から PR までの一本道
+# /execute — 実装から PR までの一本道
 
 引数: issue 番号（`#123` / `123`）または作業内容の説明。
 

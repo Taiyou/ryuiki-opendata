@@ -88,4 +88,4 @@ description: ryuiki-opendata の開発ループを振り返って改善する �
 
 ## 定期実行
 
-週 1 回の振り返りは `/schedule` で設定できる（例: 毎週月曜に `/retro 7`）。あわせて、`/ship` の最後でその PR 単位の小さな書き戻し（compound）も行う。
+週 1 回の振り返りは `/schedule` で設定できる（例: 毎週月曜に `/retro 7`）。あわせて、`/execute` の最後でその PR 単位の小さな書き戻し（compound）も行う。

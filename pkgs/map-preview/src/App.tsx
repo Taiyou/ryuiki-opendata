@@ -12,7 +12,13 @@ import {
 } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { type Decorated, decorate, displayProps } from "./decorate";
+import {
+  type Decorated,
+  decorate,
+  defaultLevel,
+  displayProps,
+  levelView,
+} from "./decorate";
 
 type Layer = { id: string; visible: boolean } & Decorated;
 
@@ -71,7 +77,8 @@ export function App() {
   const container = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MlMap | null>(null);
   const [layers, setLayers] = useState<Layer[]>([]);
-  const [level, setLevel] = useState<number | "all">("all");
+  /** null = not chosen yet, so the default level is shown. */
+  const [chosenLevel, setLevel] = useState<number | null>(null);
   const [errors, setErrors] = useState<string[]>([]);
   const addError = useCallback(
     (msg: string) => setErrors((es) => [...es, msg]),
@@ -158,26 +165,26 @@ export function App() {
     return () => map.remove();
   }, [addLayer, addError]);
 
-  // Visibility and level filter.
+  const allLevels = [...new Set(layers.flatMap((l) => l.levels))].sort(
+    (a, b) => a - b,
+  );
+  const level = chosenLevel ?? defaultLevel(allLevels);
+
+  // Visibility and level view: fill the selected level, ancestors as thick lines.
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
     for (const l of layers) {
-      for (const kind of ["fill", "line"]) {
-        const lid = `${kind}:${l.id}`;
-        if (!map.getLayer(lid)) continue;
-        map.setLayoutProperty(
-          lid,
-          "visibility",
-          l.visible ? "visible" : "none",
-        );
-        map.setFilter(
-          lid,
-          level === "all" || l.levels.length === 0
-            ? null
-            : ["==", ["get", "level"], level],
-        );
-      }
+      const fill = `fill:${l.id}`;
+      const line = `line:${l.id}`;
+      if (!map.getLayer(fill) || !map.getLayer(line)) continue;
+      const vis = l.visible ? "visible" : "none";
+      const view = levelView(level, l.levels.length > 0);
+      map.setLayoutProperty(fill, "visibility", vis);
+      map.setLayoutProperty(line, "visibility", vis);
+      map.setFilter(fill, view.fill);
+      map.setFilter(line, view.line);
+      map.setPaintProperty(line, "line-width", view.lineWidth);
     }
   }, [layers, level]);
 
@@ -201,10 +208,6 @@ export function App() {
       window.removeEventListener("drop", drop);
     };
   }, [addLayer, addError]);
-
-  const allLevels = [...new Set(layers.flatMap((l) => l.levels))].sort(
-    (a, b) => a - b,
-  );
 
   return (
     <div className="app">
@@ -241,14 +244,9 @@ export function App() {
           <label className="level">
             階層
             <select
-              value={level}
-              onChange={(e) =>
-                setLevel(
-                  e.target.value === "all" ? "all" : Number(e.target.value),
-                )
-              }
+              value={level ?? ""}
+              onChange={(e) => setLevel(Number(e.target.value))}
             >
-              <option value="all">すべて</option>
               {allLevels.map((lv) => (
                 <option key={lv} value={lv}>
                   level {lv}

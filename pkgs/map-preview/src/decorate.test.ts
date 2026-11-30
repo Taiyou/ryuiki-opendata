@@ -1,6 +1,14 @@
 import type { FeatureCollection } from "geojson";
 import { describe, expect, it } from "vitest";
-import { colorFor, decorate, displayProps } from "./decorate";
+import {
+  CHILD_LINE_WIDTH,
+  colorFor,
+  decorate,
+  defaultLevel,
+  displayProps,
+  levelView,
+  PARENT_LINE_WIDTH,
+} from "./decorate";
 
 const square = {
   type: "Polygon" as const,
@@ -19,6 +27,14 @@ describe("colorFor", () => {
     expect(colorFor("01-1")).toBe(colorFor("01-1"));
     expect(colorFor("01-1")).not.toBe(colorFor("01-2"));
     expect(colorFor("x")).toMatch(/^hsl\(\d+, 65%, 50%\)$/);
+  });
+
+  it("spreads sibling ids (differing only in the last digit) across hues", () => {
+    const hues = Array.from({ length: 9 }, (_, i) =>
+      Number(colorFor(`sagami-${i + 1}`).match(/\d+/)?.[0]),
+    );
+    const buckets = new Set(hues.map((h) => Math.floor(h / 30)));
+    expect(buckets.size).toBeGreaterThanOrEqual(6);
   });
 });
 
@@ -56,5 +72,34 @@ describe("displayProps", () => {
       ["area_km2", "1680.1235"],
       ["level", "1"],
     ]);
+  });
+});
+
+describe("defaultLevel", () => {
+  it("picks the first subdivision, or the only level", () => {
+    expect(defaultLevel([1, 2, 3])).toBe(2);
+    expect(defaultLevel([1])).toBe(1);
+    expect(defaultLevel([])).toBeNull();
+  });
+});
+
+describe("levelView", () => {
+  it("fills the selected level and outlines ancestors thickly", () => {
+    const v = levelView(2, true);
+    expect(v.fill).toEqual(["==", ["get", "level"], 2]);
+    expect(v.line).toEqual(["<=", ["get", "level"], 2]);
+    expect(v.lineWidth).toEqual([
+      "case",
+      ["<", ["get", "level"], 2],
+      PARENT_LINE_WIDTH,
+      CHILD_LINE_WIDTH,
+    ]);
+    expect(PARENT_LINE_WIDTH).toBeGreaterThan(CHILD_LINE_WIDTH);
+  });
+
+  it("shows layers without level unfiltered", () => {
+    const plain = { fill: null, line: null, lineWidth: 1 };
+    expect(levelView(2, false)).toEqual(plain);
+    expect(levelView(null, true)).toEqual(plain);
   });
 });

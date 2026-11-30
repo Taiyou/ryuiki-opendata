@@ -27,6 +27,9 @@ importers:
         specifier: ^19.3.1
         version: 19.3.1(react@19.3.1)
     devDependencies:
+      '@maplibre/maplibre-gl-style-spec':
+        specifier: ^26.11.0
+        version: 26.11.0
       '@types/geojson':
         specifier: ^7946.0.16
         version: 7946.0.16

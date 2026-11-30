@@ -19,7 +19,7 @@ pnpm map-preview build
 
 - The dev server (`vite.config.ts`) exposes `GET /__layers` (list) and `GET /__layers/<id>` (file). It lists every `*.geojson` under the repo-root `out/` and `pkgs/*/out/` (both gitignored). `resolveLayer` serves only listed files.
 - GeoJSON can also be dropped onto the page.
-- Features are coloured by `watershed_id` (stable hash). If they carry a numeric `level`, a level selector appears. Clicking shows the properties (keys starting with `_` are hidden).
+- Features are coloured by `watershed_id` (stable hash). If they carry a numeric `level`, a level selector appears: the selected level is filled with thin outlines, and every shallower (parent) level is drawn as thick lines on top (`levelView`). The default is the second-shallowest level. Clicking shows the properties (keys starting with `_` are hidden).
 
 ## Invariants
 

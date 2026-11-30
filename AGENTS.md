@@ -50,7 +50,7 @@ State 3–7 acceptance criteria that a machine or a quick manual check can decid
 
 ### 5. Commit → push → PR without asking
 
-Once steps 3–4 pass, commit, push, and open the PR without asking (the `/ship` skill does steps 1–5).
+Once steps 3–4 pass, commit, push, and open the PR without asking (the `/execute` skill does steps 1–5).
 
 - Check `gh pr list --head <branch> --state all` first, so you never push to a merged/closed PR.
 - Commit/PR title: `feat(<pkg>): 〜`, `fix(<pkg>): 〜`, `chore: 〜`, `docs: 〜` (short, Japanese OK).
@@ -65,7 +65,7 @@ Once steps 3–4 pass, commit, push, and open the PR without asking (the `/ship`
 
 When an agent makes a mistake, fix the environment so it cannot recur.
 
-- Per PR (`/ship` step 6): if you were corrected, asked to explain, or hit the same failure twice, add the fix **in the same PR**, choosing the strongest place: hook → `verify.sh`/test → skill/`reviewer` → `AGENTS.md` (one or two lines). Personal preferences go to the user's own memory, not the repo.
+- Per PR (`/execute` step 6): if you were corrected, asked to explain, or hit the same failure twice, add the fix **in the same PR**, choosing the strongest place: hook → `verify.sh`/test → skill/`reviewer` → `AGENTS.md` (one or two lines). Personal preferences go to the user's own memory, not the repo.
 - Across sessions (`/retro`, weekly): `node scripts/retro-signals.mjs` extracts each typed message with the agent's preceding context. Judge meaning in context, confirm doubtful cases with the person, then open a PR with evidence-backed changes and deletions. Never paste transcript text into a PR.
 - Every rule should trace back to a real failure; delete rules nothing points to.
 

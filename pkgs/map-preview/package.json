@@ -3,13 +3,14 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "流域マップの GeoJSON を OSM に重ねて確認するローカル用プレビュー",
+  "description": "流域マップの GeoJSON を地図に重ねて確認するプレビュー（ローカル / Vercel 静的デプロイ）",
   "license": "MPL-2.0",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "verify": "tsc --noEmit && vitest run && vite build --logLevel warn && node scripts/check-dist.mjs"
   },
   "dependencies": {
     "maplibre-gl": "^6.20.0",

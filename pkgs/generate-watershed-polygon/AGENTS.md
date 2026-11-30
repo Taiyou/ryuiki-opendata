@@ -17,7 +17,8 @@ pnpm map-preview dev                           # shows data/watersheds/ on OSM
 ## Source data
 
 - J-FlwDir v1.4 at `data/raw/jflwdir/v1.4/{dir,upa,elv}/` (1°×1° GeoTIFF). CC BY 4.0; download needs the registration form on https://global-hydrodynamics.github.io/J-FlwDir — ask a human, and never write the download link or password into the repo.
-- Not usable: 国土数値情報 河川 (W05) is non-commercial; YAMAP boundaries have no open licence (compare only counts and names).
+- 国土数値情報 河川 (W05) is non-commercial: use it locally only to look up river names (names are common facts); never commit or publish its geometry, and never use it for boundaries.
+- YAMAP boundaries have no open licence: compare only counts and names.
 
 Add dependencies with `uv add <name>` (dev: `uv add --dev`), run from this directory.
 

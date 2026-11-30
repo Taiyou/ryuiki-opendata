@@ -1,0 +1,40 @@
+# pkgs/generate-watershed-polygon
+
+Computes the open watershed map (nested watershed polygons + IDs) from J-FlwDir. Plan: `docs/watershed-map-plan.md`.
+
+## Stack
+
+Python 3.12 + uv (pyflwdir, rasterio, numpy). Lint/format: ruff. Tests: pytest. Run everything through the root alias; the `package.json` scripts call `uv run`.
+
+## Commands (from the repo root)
+
+```
+pnpm generate-watershed-polygon build:sagami   # → data/watersheds/sagami/ (committed)
+pnpm generate-watershed-polygon verify         # ruff + pytest (no real data needed)
+pnpm map-preview dev                           # shows data/watersheds/ on OSM
+```
+
+## Source data
+
+- J-FlwDir v1.4 at `data/raw/jflwdir/v1.4/{dir,upa,elv}/` (1°×1° GeoTIFF). CC BY 4.0; download needs the registration form on https://global-hydrodynamics.github.io/J-FlwDir — ask a human, and never write the download link or password into the repo.
+- Not usable: 国土数値情報 河川 (W05) is non-commercial; YAMAP boundaries have no open licence (compare only counts and names).
+
+Add dependencies with `uv add <name>` (dev: `uv add --dev`), run from this directory.
+
+## Pipeline (`src/generate_watershed_polygon/`)
+
+1. `raster.py` — mosaic the system's tiles (`systems.py`) for `dir`, `upa`, `elv`.
+2. `build.py` — snap the configured mouth to the largest upstream area within 200 cells; the system is that outlet's basin.
+3. `depressions.py` — inland depressions (d8 = 255) join the basin across their lowest rim point, **only when that basin drains to the sea**; a depression spilling into another depression stays closed. This puts 河口湖 into 相模川 (+144.5 km²) without pulling in 精進湖・本栖湖 through it.
+4. `hierarchy.py` — Pfafstetter codes from pyflwdir (`depth` digits, unsplittable units padded with 1). Level 1 = system, level k = (k−1)-digit prefix. A unit is emitted only if its parent has ≥ 2 children. A joined depression takes the code of the cell it spills into.
+5. `build.write` — `watersheds_<slug>.geojson` (with `metadata`), `watershed_ids.csv`, `metadata.json` (credit, licence, params, joined depressions, area validation).
+
+## Invariants
+
+- IDs (`<slug>`, `<slug>-<pfaf prefix>`) are **provisional** until milestone 3 fixes the ID spec; do not publish them as permanent.
+- Output attributes follow the table in `docs/watershed-map-plan.md`; tests assert the field list.
+- Every output carries `CREDIT`, `SOURCE_URL` and `CC BY 4.0` (`build.py`); the CSV carries `id_status`.
+- A unit's outlet is chosen on the main network only (`outlet_cell`), never inside a joined depression.
+- A system whose basin reaches the mosaic edge is an error: add tiles to `systems.py`.
+- Children partition their parent exactly (same cells; areas sum to the parent's).
+- Validation for 相模川: area within ±5% of the published 1,680 km² (currently +1.5%).

@@ -17,14 +17,16 @@ beforeEach(() => {
 afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
 
 describe("findLayers", () => {
-  it("finds geojson in out/ and pkgs/*/out/ recursively, sorted", () => {
-    touch("pkgs/watershed-map/out/sagami/watersheds_sagami.geojson");
+  it("finds geojson in data/watersheds/, out/ and pkgs/*/out/ recursively, sorted", () => {
+    touch("data/watersheds/sagami/watersheds_sagami.geojson");
+    touch("pkgs/x/out/y.geojson");
     touch("out/a.geojson");
     touch("out/notes.txt");
-    touch("pkgs/watershed-map/src/fixture.geojson");
+    touch("pkgs/x/src/fixture.geojson");
     expect(findLayers(root).map((l) => l.id)).toEqual([
+      "data/watersheds/sagami/watersheds_sagami.geojson",
       "out/a.geojson",
-      "pkgs/watershed-map/out/sagami/watersheds_sagami.geojson",
+      "pkgs/x/out/y.geojson",
     ]);
   });
 

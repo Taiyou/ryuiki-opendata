@@ -13,7 +13,8 @@
     "biome:format": "biome format --write .",
     "verify": "scripts/verify.sh",
     "prepare": "lefthook install",
-    "map-preview": "pnpm --filter @ryuiki/map-preview"
+    "map-preview": "pnpm --filter @ryuiki/map-preview",
+    "generate-watershed-polygon": "pnpm --filter @ryuiki/generate-watershed-polygon"
   },
   "packageManager": "pnpm@10.15.0",
   "devDependencies": {

@@ -27,7 +27,7 @@ Rules that must hold are enforced by hooks/scripts, not just by this text. When 
 
 ### 1. Start in a worktree
 
-- Every change starts in a worktree branched from a fresh `origin/main`: `claude --worktree issue/<n>` from the shell, or `EnterWorktree` inside a session. The `WorktreeCreate` hook copies `.claude/settings.local.json`, symlinks `pkgs/*/data/raw` from the main checkout (large source data is downloaded once), then runs `pnpm install --frozen-lockfile` and `uv sync --frozen` for every Python package.
+- Every change starts in a worktree branched from a fresh `origin/main`: `claude --worktree issue/<n>` from the shell, or `EnterWorktree` inside a session. The `WorktreeCreate` hook copies `.claude/settings.local.json`, symlinks `data/raw/` from the main checkout (large source data is downloaded once), then runs `pnpm install --frozen-lockfile` and `uv sync --frozen` for every Python package.
 - Uncommitted changes on `main` → `git stash -u`, create the worktree, `git stash pop` there.
 - To stack on another branch: `RYUIKI_WORKTREE_BASE_REF=<ref> claude --worktree ...`.
 
@@ -76,7 +76,8 @@ Stop and ask when: the same check fails 3 times for different reasons, the fix n
 ## Data and licenses
 
 - **Code**: MPL-2.0 (`LICENSE`). **Generated watershed data**: CC BY 4.0, with the credit 「J-FlwDir（東京大学・京都大学）、国土地理院 基盤地図情報、国土数値情報を加工して作成」 kept in every output's metadata.
-- **Never commit source data** (J-FlwDir tiles, downloaded PDFs/shapefiles) or large outputs (`.tif`, `.parquet`, `.pmtiles`). Put source data under `pkgs/<pkg>/data/raw/` (gitignored); publish outputs as GitHub release assets. Tests use small fixtures.
+- **Never commit source data** (J-FlwDir tiles, downloaded PDFs/shapefiles) or large outputs (`.tif`, `.parquet`, `.pmtiles`). Put source data under the repo-root `data/raw/<source>/<version>/` (gitignored, shared by all packages; not under `pkgs/`, where a directory without `package.json` fails `verify.sh`). Publish outputs as GitHub release assets. Tests use small fixtures.
+- J-FlwDir v1.4 lives at `data/raw/jflwdir/v1.4/{dir,upa}/` (1°×1° GeoTIFF tiles). Getting it requires the registration form on the J-FlwDir site; ask a human, and never write the download link or its password into the repo.
 - **Never use YAMAP boundary data**, not even as a visual reference for tuning boundaries. Compare only counts and major names.
 - **`watershed_id` is permanent.** Once issued it is never renumbered or reused; a boundary fix bumps the version, not the ID.
 - Every catalog record keeps its source URL and licence. New sources and licence calls are **always** reviewed by a human — the factory proposes, people approve (via PR).

@@ -48,14 +48,12 @@ for f in "${ENV_FILES[@]}"; do
   fi
 done
 
-# Large source data (e.g. J-FlwDir tiles under pkgs/*/data/raw) is gitignored and
-# must not be re-downloaded per worktree: symlink it from the main checkout.
-for raw in "${REPO_PATH}"/pkgs/*/data/raw; do
-  [ -d "$raw" ] || continue
-  rel=${raw#"${REPO_PATH}/"}
-  mkdir -p "$(dirname "${WORKTREE_PATH}/$rel")"
-  [ -e "${WORKTREE_PATH}/$rel" ] || ln -s "$raw" "${WORKTREE_PATH}/$rel"
-done
+# Large source data lives in the gitignored data/raw/ of the main checkout
+# (AGENTS.md > Data and licenses). Symlink it instead of re-downloading per worktree.
+if [ -d "${REPO_PATH}/data/raw" ] && [ ! -e "${WORKTREE_PATH}/data/raw" ]; then
+  mkdir -p "${WORKTREE_PATH}/data"
+  ln -s "${REPO_PATH}/data/raw" "${WORKTREE_PATH}/data/raw"
+fi
 
 LOGFILE="${WORKTREE_PATH}/.worktree-setup.log"
 SETUP_ERRORS=()

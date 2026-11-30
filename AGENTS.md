@@ -54,7 +54,7 @@ Once steps 3–4 pass, commit, push, and open the PR without asking (the `/ship`
 
 - Check `gh pr list --head <branch> --state all` first, so you never push to a merged/closed PR.
 - Commit/PR title: `feat(<pkg>): 〜`, `fix(<pkg>): 〜`, `chore: 〜`, `docs: 〜` (short, Japanese OK).
-- PR body follows `.github/PULL_REQUEST_TEMPLATE.md`: `Resolves #<n>`, acceptance-criteria checklist, `verify.sh` PASS lines, and a **data/licence impact** line (or "なし").
+- PR body follows `.github/PULL_REQUEST_TEMPLATE.md`: `Resolves #<n>`, acceptance-criteria checklist, `verify.sh` PASS lines, and a **data/licence impact** line (or "なし"). Map/UI changes get a screenshot attached with `gh pr create|edit --attach` (gh ≥ 2.99); never commit screenshots.
 - One task per PR. Independent tasks → separate worktrees and PRs.
 
 ### 6. Babysit the PR until it is mergeable

@@ -3,6 +3,7 @@
 import csv
 import json
 
+import fiona
 import numpy as np
 import pytest
 import rasterio
@@ -58,13 +59,33 @@ def raw(tmp_path):
     return tmp_path, transform
 
 
+@pytest.fixture
+def names(tmp_path):
+    """A W05-like Stream shapefile: one named line along the river row, one unnamed."""
+    d = tmp_path / "ksj" / "99"
+    d.mkdir(parents=True)
+    y = ORIGIN[1] - 3.5 * RES  # river row (CORE row 2 + ring)
+    schema = {"geometry": "LineString", "properties": {"W05_004": "str:12"}}
+    with fiona.open(
+        d / "W05-08_99-g_Stream.shp", "w", driver="ESRI Shapefile", schema=schema,
+        crs="EPSG:4326", encoding="cp932",
+    ) as dst:  # fmt: skip
+        dst.write({"geometry": {"type": "LineString", "coordinates": [
+            (ORIGIN[0] + 1.5 * RES, y), (ORIGIN[0] + 7.5 * RES, y)]},
+            "properties": {"W05_004": "テスト本川"}})  # fmt: skip
+        dst.write({"geometry": {"type": "LineString", "coordinates": [
+            (ORIGIN[0] + 3.5 * RES, ORIGIN[1] - 1.5 * RES), (ORIGIN[0] + 3.5 * RES, y)]},
+            "properties": {"W05_004": "名称不明"}})  # fmt: skip
+    return tmp_path / "ksj"
+
+
 def system():
-    return RiverSystem("toy", "テスト川", ("t",), MOUTH, 0.03, "test")
+    return RiverSystem("toy", "テスト川", ("t",), MOUTH, ("99",), 0.03, "test")
 
 
-def test_level1_covers_basin_and_joined_depression(raw):
+def test_level1_covers_basin_and_joined_depression(raw, names):
     raw_dir, transform = raw
-    result = build(system(), raw_dir, depth=1, upa_min=0.0)
+    result = build(system(), raw_dir, names, depth=1, upa_min=0.0)
     level1 = result.features[0]["properties"]
     land = DIR != SEA
     expected = cell_area_km2(DIR.shape, transform)[land].sum()
@@ -73,6 +94,15 @@ def test_level1_covers_basin_and_joined_depression(raw):
     assert len(result.spills) == 1
     assert level1["outlet_lon"] == pytest.approx(MOUTH[0])
     assert level1["id_status"] == "provisional"
+    assert level1["name"] == "テスト川"
+
+
+def test_units_on_the_river_get_its_name_and_unnamed_is_ignored(raw, names):
+    raw_dir, _ = raw
+    result = build(system(), raw_dir, names, depth=1, upa_min=0.0)
+    sub = [f["properties"]["name"] for f in result.features if f["properties"]["level"] == 2]
+    assert sub and "名称不明" not in sub
+    assert "テスト本川" in sub
 
 
 def test_outlet_ignores_the_joined_depressions_own_upstream_area():
@@ -82,22 +112,21 @@ def test_outlet_ignores_the_joined_depressions_own_upstream_area():
     assert outlet_cell(unit, main, upa) == (0, 2)
 
 
-def test_basin_touching_the_tile_edge_is_an_error(tmp_path):
+def test_basin_touching_the_tile_edge_is_an_error(tmp_path, names):
     transform = from_origin(ORIGIN[0], ORIGIN[1], RES, RES)
     for kind, arr in {"dir": CORE, "upa": _upa(CORE), "elv": CORE_ELV}.items():
         (tmp_path / kind).mkdir()
         _write(tmp_path / kind / f"t_{kind}.tif", arr, transform)
-    s = RiverSystem(
-        "toy", "テスト川", ("t",), (ORIGIN[0] + 6.5 * RES, ORIGIN[1] - 2.5 * RES), 1, "t"
-    )
+    mouth = (ORIGIN[0] + 6.5 * RES, ORIGIN[1] - 2.5 * RES)
+    s = RiverSystem("toy", "テスト川", ("t",), mouth, ("99",), 1, "t")
     with pytest.raises(ValueError, match="edge of tiles"):
-        build(s, tmp_path, depth=1, upa_min=0.0)
+        build(s, tmp_path, names, depth=1, upa_min=0.0)
 
 
-def test_write_outputs_have_plan_fields_and_credit(raw, tmp_path):
+def test_write_outputs_have_plan_fields_and_credit(raw, names, tmp_path):
     raw_dir, _ = raw
     out = tmp_path / "out"
-    write(build(system(), raw_dir, depth=1, upa_min=0.0), out)
+    write(build(system(), raw_dir, names, depth=1, upa_min=0.0), out)
     with (out / "watershed_ids.csv").open() as f:
         assert csv.DictReader(f).fieldnames == FIELDS
     gj = json.loads((out / "watersheds_toy.geojson").read_text())
@@ -106,6 +135,9 @@ def test_write_outputs_have_plan_fields_and_credit(raw, tmp_path):
     assert all(set(f["properties"]) == set(FIELDS) for f in gj["features"])
 
 
-def test_missing_tiles_fail_clearly(tmp_path):
+def test_missing_inputs_fail_clearly(raw, names, tmp_path):
+    raw_dir, _ = raw
+    with pytest.raises(FileNotFoundError, match="W05"):
+        build(system(), raw_dir, tmp_path / "nope", depth=1, upa_min=0.0)
     with pytest.raises(FileNotFoundError, match="J-FlwDir tiles not found"):
-        build(system(), tmp_path, depth=1, upa_min=0.0)
+        build(system(), tmp_path / "nope", names, depth=1, upa_min=0.0)

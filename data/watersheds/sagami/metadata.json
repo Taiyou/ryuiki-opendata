@@ -10,6 +10,11 @@
       139.355,
       35.315
     ],
+    "prefectures": [
+      "13",
+      "14",
+      "19"
+    ],
     "published_area_km2": 1680.0,
     "published_area_source": "https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0309_sagami/0309_sagami_00.html"
   },

@@ -14,6 +14,7 @@ def main() -> None:
     p = argparse.ArgumentParser(prog="generate_watershed_polygon")
     p.add_argument("system", choices=sorted(SYSTEMS))
     p.add_argument("--raw", type=Path, default=REPO_ROOT / "data/raw/jflwdir/v1.4")
+    p.add_argument("--names", type=Path, default=REPO_ROOT / "data/raw/ksj/W05-08")
     # Published outputs are committed (AGENTS.md > Data and licenses).
     p.add_argument("--out", type=Path, default=REPO_ROOT / "data/watersheds")
     # Provisional until milestone 3 (docs/watershed-map-plan.md).
@@ -21,7 +22,7 @@ def main() -> None:
     p.add_argument("--upa-min", type=float, default=10.0, help="minimum subbasin area [km2]")
     args = p.parse_args()
 
-    result = build(SYSTEMS[args.system], args.raw, args.depth, args.upa_min)
+    result = build(SYSTEMS[args.system], args.raw, args.names, args.depth, args.upa_min)
     for path in write(result, args.out / args.system):
         print(f"wrote {path}")
     v = result.validation()

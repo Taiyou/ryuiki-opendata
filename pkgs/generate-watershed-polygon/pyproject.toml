@@ -5,6 +5,7 @@ description = "J-FlwDir から入れ子の流域ポリゴンと流域IDを計算
 license = "MPL-2.0"
 requires-python = ">=3.12"
 dependencies = [
+    "fiona>=1.10.1",
     "numpy>=2.5.5",
     "pyflwdir>=0.6.0",
     "rasterio>=1.5.2",

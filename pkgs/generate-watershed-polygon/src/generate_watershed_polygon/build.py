@@ -14,6 +14,7 @@ from rasterio.transform import rowcol, xy
 
 from .depressions import Spill, joined_depressions
 from .hierarchy import units
+from .names import burn_streams, load_streams, main_stem, pick_name, w05_paths
 from .raster import SOURCE_VERSION, cell_area_km2, read_mosaic
 from .systems import RiverSystem
 
@@ -82,7 +83,10 @@ def outlet_cell(unit: np.ndarray, main: np.ndarray, upa: np.ndarray) -> tuple[in
     return int(r), int(c)
 
 
-def build(system: RiverSystem, raw_dir: Path, depth: int, upa_min: float) -> Result:
+def build(
+    system: RiverSystem, raw_dir: Path, names_dir: Path, depth: int, upa_min: float
+) -> Result:
+    streams = load_streams(w05_paths(names_dir, system.prefectures))
     d8, transform = read_mosaic(raw_dir, "dir", system.tiles)
     upa, _ = read_mosaic(raw_dir, "upa", system.tiles)
     elv, _ = read_mosaic(raw_dir, "elv", system.tiles)
@@ -116,6 +120,8 @@ def build(system: RiverSystem, raw_dir: Path, depth: int, upa_min: float) -> Res
 
     area = cell_area_km2(main.shape, tr)
     upa_c = np.nan_to_num(upa[sl], nan=-1)
+    upstream = flw_main.main_upstream(uparea=upa_c.ravel()).reshape(main.shape)
+    stream_raster, stream_names = burn_streams(streams, main.shape, tr)
     generated_at = date.today().isoformat()
     features = []
     for unit, mask in units(system.slug, pfaf, depth):
@@ -125,7 +131,9 @@ def build(system: RiverSystem, raw_dir: Path, depth: int, upa_min: float) -> Res
             "watershed_id": unit.watershed_id,
             "parent_id": unit.parent_id,
             "level": unit.level,
-            "name": system.name if unit.level == 1 else None,
+            "name": system.name
+            if unit.level == 1
+            else pick_name(main_stem((r, c), mask & main, upstream), stream_raster, stream_names),
             "kind": "basin",
             "area_km2": round(float(area[mask].sum()), 3),
             "outlet_lon": round(float(lon), 6),

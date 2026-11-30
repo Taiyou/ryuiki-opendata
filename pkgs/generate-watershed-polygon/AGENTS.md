@@ -17,7 +17,7 @@ pnpm map-preview dev                           # shows data/watersheds/ on OSM
 ## Source data
 
 - J-FlwDir v1.4 at `data/raw/jflwdir/v1.4/{dir,upa,elv}/` (1°×1° GeoTIFF). CC BY 4.0; download needs the registration form on https://global-hydrodynamics.github.io/J-FlwDir — ask a human, and never write the download link or password into the repo.
-- 国土数値情報 河川 (W05) is non-commercial: use it locally only to look up river names (names are common facts); never commit or publish its geometry, and never use it for boundaries.
+- 国土数値情報 河川 (W05, 平成20年度) at `data/raw/ksj/W05-08/<pref>/W05-08_<pref>-g_Stream.shp` (`https://nlftp.mlit.go.jp/ksj/gml/data/W05/W05-08/W05-08_<pref>_GML.zip`, no registration). Non-commercial: use it locally only to look up river names (names are common facts); never commit or publish its geometry, and never use it for boundaries.
 - YAMAP boundaries have no open licence: compare only counts and names.
 
 Add dependencies with `uv add <name>` (dev: `uv add --dev`), run from this directory.
@@ -28,7 +28,8 @@ Add dependencies with `uv add <name>` (dev: `uv add --dev`), run from this direc
 2. `build.py` — snap the configured mouth to the largest upstream area within 200 cells; the system is that outlet's basin.
 3. `depressions.py` — inland depressions (d8 = 255) join the basin across their lowest rim point, **only when that basin drains to the sea**; a depression spilling into another depression stays closed. This puts 河口湖 into 相模川 (+144.5 km²) without pulling in 精進湖・本栖湖 through it.
 4. `hierarchy.py` — Pfafstetter codes from pyflwdir (`depth` digits, unsplittable units padded with 1). Level 1 = system, level k = (k−1)-digit prefix. A unit is emitted only if its parent has ≥ 2 children. A joined depression takes the code of the cell it spills into.
-5. `build.write` — `watersheds_<slug>.geojson` (with `metadata`), `watershed_ids.csv`, `metadata.json` (credit, licence, params, joined depressions, area validation).
+5. `names.py` — a unit's name is its main stem's: trace upstream from the outlet along `main_upstream`, then take the W05 name (excluding 名称不明) lying exactly on the most of those cells; no overlap or a tie leaves the name empty (never borrow the neighbouring river's name). Level 1 uses `RiverSystem.name`. Names are common facts, so no 国土数値情報 credit is added (decided 2026-11-30).
+6. `build.write` — `watersheds_<slug>.geojson` (with `metadata`), `watershed_ids.csv`, `metadata.json` (credit, licence, params, joined depressions, area validation).
 
 ## Invariants
 

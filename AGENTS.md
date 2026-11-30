@@ -84,7 +84,9 @@ Stop and ask when: the same check fails 3 times for different reasons, the fix n
 
 ## Per-package guides
 
-Each workspace package has its own `AGENTS.md`. **Read the relevant one before working in a package.** (None yet — add each package here as `` `pkgs/<name>/AGENTS.md` — <one line> ``.)
+Each workspace package has its own `AGENTS.md`. **Read the relevant one before working in a package.** Add each new package here as `` `pkgs/<name>/AGENTS.md` — <one line> ``.
+
+- `pkgs/map-preview/AGENTS.md` — local Vite + React + MapLibre viewer that overlays watershed GeoJSON outputs on OSM
 
 ## Monorepo layout
 
@@ -92,6 +94,7 @@ pnpm workspace (`pnpm-workspace.yaml` → `pkgs/*`). Node 24 (`.nvmrc`), `pnpm@1
 
 ```
 pnpm <alias> <script>     # → pkgs/<name>   (aliases are added with each package)
+pnpm map-preview dev      # → pkgs/map-preview: http://localhost:5174
 pnpm verify               # = scripts/verify.sh
 ```
 
@@ -100,6 +103,7 @@ pnpm verify               # = scripts/verify.sh
 ## Tooling
 
 - **Biome** formats/lints JS/TS/JSON (`pnpm biome:check`). **Lefthook** runs it on commit. Python packages use ruff + pytest through their own scripts.
+- **Add dependencies with `pnpm --filter <pkg> add <name>`** (Python: `uv add <name>`), never by hand-writing a version into `package.json`/`pyproject.toml`, so new packages start on the latest release.
 - **TypeScript strict** everywhere; each package has its own `tsconfig.json`. Tests: Vitest (Node), pytest (Python).
 
 ## Adding a workspace package

@@ -1,0 +1,269 @@
+import type { FeatureCollection } from "geojson";
+import {
+  type GeoJSONSource,
+  LngLatBounds,
+  type LngLatBoundsLike,
+  type MapMouseEvent,
+  Map as MlMap,
+  NavigationControl,
+  Popup,
+  ScaleControl,
+  type StyleSpecification,
+} from "maplibre-gl";
+import "maplibre-gl/dist/maplibre-gl.css";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { type Decorated, decorate, displayProps } from "./decorate";
+
+type Layer = { id: string; visible: boolean } & Decorated;
+
+const OSM_STYLE: StyleSpecification = {
+  version: 8,
+  sources: {
+    osm: {
+      type: "raster",
+      tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
+      tileSize: 256,
+      maxzoom: 19,
+      attribution: "© OpenStreetMap contributors",
+    },
+  },
+  layers: [{ id: "osm", type: "raster", source: "osm" }],
+};
+
+const srcId = (id: string) => `src:${id}`;
+
+function isFeatureCollection(v: unknown): v is FeatureCollection {
+  return (
+    typeof v === "object" &&
+    v !== null &&
+    (v as { type?: unknown }).type === "FeatureCollection" &&
+    Array.isArray((v as { features?: unknown }).features)
+  );
+}
+
+function bounds(fc: FeatureCollection): LngLatBoundsLike | null {
+  const b = new LngLatBounds();
+  const visit = (c: unknown): void => {
+    if (Array.isArray(c) && typeof c[0] === "number")
+      b.extend(c as [number, number]);
+    else if (Array.isArray(c)) c.forEach(visit);
+  };
+  for (const f of fc.features)
+    if (f.geometry && "coordinates" in f.geometry)
+      visit(f.geometry.coordinates);
+  return b.isEmpty() ? null : b;
+}
+
+/** Popup body built with DOM nodes so property values are never parsed as HTML. */
+function propsTable(props: Record<string, unknown>): HTMLTableElement {
+  const table = document.createElement("table");
+  for (const [k, v] of displayProps(props)) {
+    const tr = table.insertRow();
+    const th = document.createElement("th");
+    th.textContent = k;
+    tr.append(th);
+    tr.insertCell().textContent = v;
+  }
+  return table;
+}
+
+export function App() {
+  const container = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<MlMap | null>(null);
+  const [layers, setLayers] = useState<Layer[]>([]);
+  const [level, setLevel] = useState<number | "all">("all");
+  const [errors, setErrors] = useState<string[]>([]);
+  const addError = useCallback(
+    (msg: string) => setErrors((es) => [...es, msg]),
+    [],
+  );
+
+  const addLayer = useCallback((id: string, fc: unknown) => {
+    const map = mapRef.current;
+    if (!map) return;
+    if (!isFeatureCollection(fc))
+      throw new Error("FeatureCollection ではありません");
+    const dec = decorate(fc);
+    const existing = map.getSource(srcId(id)) as GeoJSONSource | undefined;
+    if (existing) existing.setData(dec.data);
+    else {
+      map.addSource(srcId(id), { type: "geojson", data: dec.data });
+      map.addLayer({
+        id: `fill:${id}`,
+        type: "fill",
+        source: srcId(id),
+        paint: { "fill-color": ["get", "_color"], "fill-opacity": 0.35 },
+      });
+      map.addLayer({
+        id: `line:${id}`,
+        type: "line",
+        source: srcId(id),
+        paint: { "line-color": "#1f2937", "line-width": 1 },
+      });
+    }
+    const b = bounds(dec.data);
+    if (b) map.fitBounds(b, { padding: 40, duration: 0 });
+    setLayers((ls) => [
+      ...ls.filter((l) => l.id !== id),
+      { id, visible: true, ...dec },
+    ]);
+  }, []);
+
+  useEffect(() => {
+    if (!container.current) return;
+    const map = new MlMap({
+      container: container.current,
+      style: OSM_STYLE,
+      center: [139.2, 35.5],
+      zoom: 8,
+    });
+    map.addControl(new NavigationControl(), "top-right");
+    map.addControl(new ScaleControl(), "bottom-right");
+    mapRef.current = map;
+    // One handler for all layers, so overlapping layers open one popup.
+    const fillsAt = (e: MapMouseEvent) =>
+      map
+        .queryRenderedFeatures(e.point)
+        .filter((f) => f.layer.id.startsWith("fill:"));
+    map.on("click", (e) => {
+      const f = fillsAt(e)[0];
+      if (!f) return;
+      new Popup()
+        .setLngLat(e.lngLat)
+        .setDOMContent(propsTable(f.properties ?? {}))
+        .addTo(map);
+    });
+    map.on("mousemove", (e) => {
+      map.getCanvas().style.cursor = fillsAt(e).length > 0 ? "pointer" : "";
+    });
+    map.on("load", async () => {
+      let list: { id: string }[];
+      try {
+        list = await (await fetch("/__layers")).json();
+      } catch (e) {
+        addError(`/__layers: ${String(e)}`);
+        return;
+      }
+      // Each file on its own: a half-written or invalid file must not hide the rest.
+      for (const { id } of list) {
+        try {
+          const res = await fetch(`/__layers/${encodeURIComponent(id)}`);
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          addLayer(id, await res.json());
+        } catch (e) {
+          addError(`${id}: ${String(e)}`);
+        }
+      }
+    });
+    return () => map.remove();
+  }, [addLayer, addError]);
+
+  // Visibility and level filter.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    for (const l of layers) {
+      for (const kind of ["fill", "line"]) {
+        const lid = `${kind}:${l.id}`;
+        if (!map.getLayer(lid)) continue;
+        map.setLayoutProperty(
+          lid,
+          "visibility",
+          l.visible ? "visible" : "none",
+        );
+        map.setFilter(
+          lid,
+          level === "all" || l.levels.length === 0
+            ? null
+            : ["==", ["get", "level"], level],
+        );
+      }
+    }
+  }, [layers, level]);
+
+  // Drop GeoJSON files anywhere on the page.
+  useEffect(() => {
+    const over = (e: DragEvent) => e.preventDefault();
+    const drop = async (e: DragEvent) => {
+      e.preventDefault();
+      for (const file of Array.from(e.dataTransfer?.files ?? [])) {
+        try {
+          addLayer(`drop/${file.name}`, JSON.parse(await file.text()));
+        } catch (err) {
+          addError(`${file.name}: ${String(err)}`);
+        }
+      }
+    };
+    window.addEventListener("dragover", over);
+    window.addEventListener("drop", drop);
+    return () => {
+      window.removeEventListener("dragover", over);
+      window.removeEventListener("drop", drop);
+    };
+  }, [addLayer, addError]);
+
+  const allLevels = [...new Set(layers.flatMap((l) => l.levels))].sort(
+    (a, b) => a - b,
+  );
+
+  return (
+    <div className="app">
+      <aside>
+        <h1>流域マップ プレビュー</h1>
+        {layers.length === 0 && (
+          <p className="hint">
+            <code>out/</code> か <code>pkgs/*/out/</code> に *.geojson
+            を置いて再読み込みするか、ここへドロップしてください。
+          </p>
+        )}
+        <ul>
+          {layers.map((l) => (
+            <li key={l.id}>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={l.visible}
+                  onChange={() =>
+                    setLayers((ls) =>
+                      ls.map((x) =>
+                        x.id === l.id ? { ...x, visible: !x.visible } : x,
+                      ),
+                    )
+                  }
+                />
+                {l.id}
+                <span className="count">{l.data.features.length} features</span>
+              </label>
+            </li>
+          ))}
+        </ul>
+        {allLevels.length > 0 && (
+          <label className="level">
+            階層
+            <select
+              value={level}
+              onChange={(e) =>
+                setLevel(
+                  e.target.value === "all" ? "all" : Number(e.target.value),
+                )
+              }
+            >
+              <option value="all">すべて</option>
+              {allLevels.map((lv) => (
+                <option key={lv} value={lv}>
+                  level {lv}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {errors.map((e) => (
+          <p key={e} className="error">
+            {e}
+          </p>
+        ))}
+      </aside>
+      <div ref={container} className="map" />
+    </div>
+  );
+}

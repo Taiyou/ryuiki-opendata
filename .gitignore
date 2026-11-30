@@ -26,3 +26,6 @@ __pycache__/
 *.tiff
 *.pmtiles
 *.parquet
+
+# Build output
+**/dist/

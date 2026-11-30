@@ -22,6 +22,7 @@ Rules that must hold are enforced by hooks/scripts, not just by this text. When 
 | Do not edit the main checkout while it is on `main`                                                    | `.claude/hooks/guard-main-checkout.sh` (PreToolUse) |
 | Not done until `scripts/verify.sh` exits 0                                                             | `.claude/hooks/stop-verify.sh` (Stop)               |
 | Biome on commit                                                                                        | Lefthook (`lefthook.yaml`)                          |
+| Never push to a branch whose PR is merged/closed (start a new branch from `origin/main`)               | Lefthook pre-push → `scripts/check-pr-open.sh`      |
 | Same `scripts/verify.sh` on every PR, and `--all` on every push to `main`                              | GitHub Actions `check.yml`                          |
 | Every workspace package is registered (AGENTS.md, CLAUDE.md, root alias, a check script, listed below) | `scripts/verify.sh` structure check                 |
 

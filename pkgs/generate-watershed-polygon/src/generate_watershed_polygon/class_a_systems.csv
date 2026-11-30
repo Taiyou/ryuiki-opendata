@@ -1,0 +1,110 @@
+code,name,published_area_km2,mouth_lon,mouth_lat,source_url,note
+0101,渚滑川,1240,143.3201,44.3801,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0101_shokotsu/0101_shokotsu_00.html,
+0102,常呂川,1930,144.0810,44.1234,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0102_tokoro/0102_tokoro_00.html,
+0103,後志利別川,720,139.8437,42.4249,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0103_shiribeshitoshibetsu/0103_shiribeshitoshibetsu_00.html,
+0104,沙流川,1350,142.0120,42.5014,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0104_sarukawa/0104_sarukawa_00.html,
+0105,釧路川,2510,144.3574,42.9950,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0105_kushiro/0105_kushiro_00.html,釧路川と新釧路川を含む(MLIT河川名は釧路川・新釧路川); 河口は釧路市の新釧路川河口
+0106,十勝川,9010,143.6616,42.6924,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0106_tokachi/0106_tokachi_00.html,
+0107,網走川,1380,144.2736,44.0230,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0107_abashiri/0107_abashiri_00.html,網走湖を経てオホーツク海へ; 座標は網走川の海への出口(OSM)
+0108,湧別川,1480,143.6172,44.2320,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0108_yubetsu/0108_yubetsu_00.html,
+0109,石狩川,14330,141.3720,43.2675,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0109_ishikari/0109_ishikari_00.html,
+0110,天塩川,5590,141.7393,44.8817,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0110_teshio/0110_teshio_00.html,
+0111,尻別川,1640,140.3659,42.8768,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0111_shiribetsu/0111_shiribetsu_00.html,
+0112,留萌川,270,141.6431,43.9551,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0112_rumoi/0112_rumoi_00.html,
+0113,鵡川,1270,141.9214,42.5618,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0113_mukawa/0113_mukawa_00.html,
+0201,岩木川,2540,140.3211,41.0367,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0201_iwaki/0201_iwaki_00.html,
+0202,高瀬川,867,141.3921,40.8865,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0202_takase/0202_takase_00.html,小川原湖を経て太平洋へ注ぐ; 座標は高瀬川の海への出口(小川原湖からの流出部); 流域面積に小川原湖を含む
+0203,馬淵川,2050,141.5068,40.5416,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0203_mabechi/0203_mabechi_00.html,
+0204,北上川,10150,141.4620,38.5756,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0204_kitakami/0204_kitakami_00.html,北上川本流(新北上川)は追波湾へ、旧北上川は石巻湾へ分流; 座標は追波湾側河口
+0205,鳴瀬川,1130,141.1733,38.3767,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0205_naruse/0205_naruse_00.html,
+0206,名取川,939,140.9610,38.1746,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0206_natori/0206_natori_00.html,
+0207,阿武隈川,5400,140.9217,38.0495,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0207_abukuma/0207_abukuma_00.html,
+0208,米代川,4100,140.0022,40.2215,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0208_yoneshiro/0208_yoneshiro_00.html,
+0209,雄物川,4710,140.0614,39.6915,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0209_omono/0209_omono_00.html,
+0210,子吉川,1190,140.0136,39.3907,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0210_koyoshi/0210_koyoshi_00.html,
+0211,最上川,7040,139.8126,38.9218,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0211_mogami/0211_mogami_00.html,
+0212,赤川,856.7,139.7845,38.8479,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0212_akagawa/0212_akagawa_00.html,
+0304,久慈川,1490,140.6168,36.4813,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0304_kujigawa/0304_kujigawa_00.html,"MLIT公表値は「約1,490km2」"
+0306,荒川,2940,139.8449,35.6356,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0306_arakawa/0306_arakawa_00.html,"荒川(関東, 埼玉・東京)。名称が同じ荒川水系(新潟・山形)とは別; 河口は東京湾(江東区・江戸川区境); 座標はOSM waterway終端から取得; 荒川放水路が本流"
+0309,相模川,1680,139.3683,35.3154,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0309_sagami/0309_sagami_00.html,
+0310,多摩川,1240,139.7956,35.5250,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0310_tamagawa/0310_tamagawa_00.html,河口は羽田空港の北側(東京湾); 座標はOSM海岸線との交点
+0312,鶴見川,235,139.6831,35.4786,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0312_tsurumi/0312_tsurumi_00.html,
+0314,那珂川,3270,140.5944,36.3362,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0314_nakagawa/0314_nakagawa_00.html,"MLIT公表値は「約3,270km2」; 那珂川は茨城県の那珂川(福岡の那珂川とは別)"
+0315,富士川,3990,138.6370,35.1154,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0315_fujikawa/0315_fujikawa_00.html,
+0316,利根川,16840,140.8518,35.7441,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0316_tonegawa/0316_tonegawa_00.html,"MLIT名は利根川水系; 利根川本川は銚子で太平洋へ; 江戸川(東京湾)・中川/綾瀬川(東京湾)・鬼怒川・小貝川・渡良瀬川・霞ヶ浦(湖面積含む)等を含み、江戸川は利根川から分派; 公表値16,840km2は水系全体"
+0401,荒川,1150,139.4104,38.1498,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0401_arakawa/0401_arakawa_00.html,"荒川(新潟・山形, 関東の荒川とは別水系)"
+0402,阿賀野川,7710,139.1278,37.9619,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0402_agano/0402_agano_00.html,"公表値7,710km2は阿賀野川水系全体(阿賀川・只見川・猪苗代湖等を含む; 阿賀野川本川のみは1,660km2)"
+0405,信濃川,11900,139.0669,37.9474,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0405_shinano/0405_shinano_00.html,"公表値11,900km2は信濃川水系全体(千曲川を含む); 大河津分水路(寺泊)と関屋分水路を分派し、座標は新潟港の本流河口"
+0407,関川,1140,138.2464,37.1827,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0407_sekikawa/0407_sekikawa_00.html,
+0408,姫川,722,137.8300,37.0396,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0408_himekawa/0408_himekawa_00.html,
+0409,黒部川,682,137.4256,36.9209,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0409_kurobe/0409_kurobe_00.html,
+0410,常願寺川,368,137.2938,36.7557,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0410_joganji/0410_joganji_00.html,
+0411,神通川,2720,137.2215,36.7598,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0411_jintsu/0411_jintsu_00.html,
+0412,庄川,1189,137.0755,36.7893,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0412_shogawa/0412_shogawa_00.html,
+0413,小矢部川,667,137.0675,36.7941,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0413_oyabe/0413_oyabe_00.html,
+0414,手取川,809,136.4794,36.4887,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0414_tedori/0414_tedori_00.html,
+0415,梯川,271,136.4189,36.4217,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0415_kakehashi/0415_kakehashi_00.html,
+0501,狩野川,852,138.8560,35.0800,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0501_kanogawa/0501_kanogawa_00.html,
+0502,安倍川,567,138.3932,34.9292,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0502_abekawa/0502_abekawa_00.html,
+0503,大井川,1280,138.2947,34.7662,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0503_ooigawa/0503_ooigawa_00.html,
+0504,菊川,158,138.0623,34.6474,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0504_kikukawa/0504_kikukawa_00.html,
+0505,天竜川,5090,137.7989,34.6474,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0505_tenryu/0505_tenryu_00.html,
+0506,豊川,724,137.3374,34.7757,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0506_toyogawa/0506_toyogawa_00.html,
+0507,矢作川,1830,136.9712,34.8214,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0507_yahagi/0507_yahagi_00.html,
+0508,庄内川,1010,136.8410,35.0645,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0508_shonai/0508_shonai_00.html,
+0509,木曽川,9100,136.7463,35.0324,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0509_kiso/0509_kiso_00.html,"MLITは木曽川・長良川・揖斐川(木曽三川)を1つの木曽川水系(計9,100km2; 木曽川5,275・長良川1,985・揖斐川1,840)として扱う; 三川は別々の河口を持つが下流で並行し伊勢湾に注ぐ; 座標は木曽川の河口(OSM)"
+0510,鈴鹿川,323,136.6462,34.9317,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0510_suzuka/0510_suzuka_00.html,
+0511,雲出川,550,136.5467,34.6355,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0511_kumozu/0511_kumozu_00.html,
+0512,櫛田川,436,136.5737,34.6024,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0512_kushida/0512_kushida_00.html,
+0513,宮川,920,136.7325,34.5352,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0513_miyakawa/0513_miyakawa_00.html,
+0602,円山川,1300,134.8342,35.6480,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0602_maruyama/0602_maruyama_00.html,
+0603,加古川,1730,134.8076,34.7326,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0603_kakogawa/0603_kakogawa_00.html,
+0604,紀の川,1750,135.1440,34.2248,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0604_kinokawa/0604_kinokawa_00.html,
+0605,九頭竜川,2930,136.1360,36.2193,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0605_kuzuryu/0605_kuzuryu_00.html,
+0606,新宮川,2360,136.0142,33.7253,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0606_kumano/0606_kumano_00.html,MLITの水系名は新宮川水系(河川名は熊野川); 座標は新宮市の河口
+0609,大和川,1070,135.4477,34.6080,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0609_yamato/0609_yamato_00.html,河口は堺市付近(付け替え後の河道); 大阪湾
+0611,北川,210.2,135.7453,35.5067,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0611_kitagawa/0611_kitagawa_00.html,
+0614,揖保川,810,134.5833,34.7711,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0614_ibogawa/0614_ibogawa_00.html,
+0615,由良川,1880,135.2872,35.5158,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0615_yuragawa/0615_yuragawa_00.html,
+0616,淀川,8240,135.4202,34.6829,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0616_yodogawa/0616_yodogawa_00.html,"公表値8,240km2は淀川水系全体(琵琶湖674km2を含む; 淀川の「日本の川」ページ本体は淀川下流807km2); 神崎川・安治川等の分派、猪名川は神崎川経由で合流; 座標は淀川(大川/新淀川)河口付近(OSM)"
+0701,旭川,1810,133.9720,34.6011,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0701_asahi/0701_asahi_00.html,
+0702,芦田川,860,133.4003,34.4412,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0702_ashida/0702_ashida_00.html,
+0703,吉井川,2110,134.0378,34.6101,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0703_yoshii/0703_yoshii_00.html,
+0704,江の川,3900,132.2277,35.0257,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0704_gounokawa/0704_gounokawa_00.html,
+0705,高津川,1090,131.8235,34.6943,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0705_takatsu/0705_takatsu_00.html,
+0706,高梁川,2670,133.6984,34.5273,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0706_takahashi/0706_takahashi_00.html,
+0707,佐波川,460,131.4907,34.0307,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0707_sabagawa/0707_sabagawa_00.html,
+0708,小瀬川,340,132.2452,34.2108,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0708_ozegawa/0708_ozegawa_00.html,
+0709,千代川,1190,134.1945,35.5429,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0709_sendai/0709_sendai_00.html,
+0710,太田川,1710,132.4056,34.3603,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0710_ootagawa/0710_ootagawa_00.html,河口はデルタ状に複数の派川(天満川・元安川・京橋川・猿猴川)と放水路(太田川放水路)に分かれ広島湾へ; 座標はOSMの海岸線交点で±1km以内を保証できない
+0711,天神川,490,133.8584,35.5040,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0711_tenjin/0711_tenjin_00.html,
+0712,日野川,870,133.3757,35.4559,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0712_hinokawa/0712_hinokawa_00.html,
+0713,斐伊川,2540,133.2730,35.5544,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0713_hiikawa/0713_hiikawa_00.html,斐伊川は宍道湖・大橋川・中海を経て境水道から日本海へ; 流域面積に宍道湖・中海を含む; 座標は境水道側の出口(OSM)
+0801,吉野川,3750,134.5995,34.0785,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0801_yoshino/0801_yoshino_00.html,旧吉野川など河口で分派; 座標は吉野川本川の河口
+0802,那賀川,874,134.6810,33.9386,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0802_nakagawa/0802_nakagawa_00.html,
+0803,仁淀川,1560,133.4801,33.4593,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0803_niyodo/0803_niyodo_00.html,
+0804,物部川,508,133.6853,33.5352,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0804_monobe/0804_monobe_00.html,
+0805,渡川,2186,132.9896,32.9351,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0805_shimanto/0805_shimanto_00.html,"MLITの水系名は渡川水系(河川名は四万十川・後川・中筋川, 計2,186km2); 土佐湾へ"
+0806,肱川,1210,132.4777,33.6112,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0806_hijikawa/0806_hijikawa_00.html,
+0807,重信川,445,132.6879,33.8055,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0807_shigenobu/0807_shigenobu_00.html,
+0808,土器川,127,133.7980,34.3066,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0808_dokigawa/0808_dokigawa_00.html,
+0901,遠賀川,1026,130.6728,33.8940,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0901_onga/0901_onga_00.html,
+0902,山国川,540,131.1854,33.6168,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0902_yamakuni/0902_yamakuni_00.html,
+0903,大分川,650,131.6177,33.2580,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0903_ooita/0903_ooita_00.html,
+0904,大野川,1465,131.6984,33.2771,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0904_oono/0904_oono_00.html,座標はOSM海岸線近傍の単一ノードで精度が低い可能性(河口は大分市の別府湾; 要確認)
+0905,番匠川,464,131.9236,32.9553,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0905_banjo/0905_banjo_00.html,
+0906,五ヶ瀬川,1820,131.7139,32.5917,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0906_gokase/0906_gokase_00.html,
+0907,小丸川,474,131.5373,32.1294,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0907_omaru/0907_omaru_00.html,
+0908,大淀川,2230,131.4588,31.8933,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0908_ooyodo/0908_ooyodo_00.html,
+0909,肝属川,485,131.0154,31.3581,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0909_kimotsuki/0909_kimotsuki_00.html,
+0910,川内川,1600,130.2080,31.8429,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0910_sendai/0910_sendai_00.html,
+0911,球磨川,1880,130.5665,32.4737,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0911_kumagawa/0911_kumagawa_00.html,
+0912,緑川,1100,130.6040,32.7163,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0912_midori/0912_midori_00.html,
+0913,白川,480,130.6036,32.7795,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0913_shirakawa/0913_shirakawa_00.html,
+0914,菊池川,996,130.5244,32.8804,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0914_kikuchi/0914_kikuchi_00.html,
+0915,矢部川,647,130.4117,33.0866,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0915_yabegawa/0915_yabegawa_00.html,
+0916,筑後川,2860,130.3553,33.1406,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0916_chikugo/0916_chikugo_00.html,早津江川など河口で分派; 有明海
+0917,嘉瀬川,368,130.2481,33.2034,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0917_kasegawa/0917_kasegawa_00.html,
+0918,六角川,341,130.2306,33.1926,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0918_rokkaku/0918_rokkaku_00.html,
+0919,松浦川,446,129.9796,33.4504,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0919_matsuura/0919_matsuura_00.html,
+0920,本明川,249,130.1244,32.8828,https://www.mlit.go.jp/river/toukei_chousa/kasen/jiten/nihon_kawa/0920_honmyo/0920_honmyo_00.html,

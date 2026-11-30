@@ -81,9 +81,55 @@ def tiles_to_add(
     return add
 
 
+def parse_tile(tile: str) -> tuple[int, int]:
+    """(lat, lon) of a tile name."""
+    m = _TILE.fullmatch(tile)
+    if m is None:
+        raise ValueError(f"not a J-FlwDir tile name: {tile}")
+    return int(m[1]), int(m[2])
+
+
+def neighbourhood(tile: str, available: set[str]) -> tuple[str, ...]:
+    """The tile and its existing 8 neighbours, sorted."""
+    lat, lon = parse_tile(tile)
+    around = {tile_name(lat + dy, lon + dx) for dy in (-1, 0, 1) for dx in (-1, 0, 1)}
+    return tuple(sorted(around & available))
+
+
+def tile_slices(tile: str, transform: Affine) -> tuple[slice, slice]:
+    """Rows and columns of ``tile`` on a mosaic with ``transform``."""
+    n = round(1 / transform.a)
+    lat, lon = parse_tile(tile)
+    r0 = round((transform.f - (lat + 1)) * n)
+    c0 = round((lon - transform.c) * n)
+    return slice(r0, r0 + n), slice(c0, c0 + n)
+
+
+def open_edges(
+    shape: tuple[int, int], transform: Affine, tiles: tuple[str, ...], available: set[str]
+) -> np.ndarray:
+    """Cells on the mosaic's border that face an available tile which is not loaded.
+
+    A unit touching them may continue there: it is incomplete (same rule as tiles_to_add).
+    """
+    edge = np.zeros(shape, dtype=bool)
+    for t in tiles:
+        lat, lon = parse_tile(t)
+        rs, cs = tile_slices(t, transform)
+        for dlat in (-1, 0, 1):
+            for dlon in (-1, 0, 1):
+                nb = tile_name(lat + dlat, lon + dlon)
+                if (dlat, dlon) == (0, 0) or nb in tiles or nb not in available:
+                    continue
+                edge[rs, cs][_ROWS[dlat], _COLS[dlon]] = True
+    return edge
+
+
 def cell_area_km2(shape: tuple[int, int], transform: Affine) -> np.ndarray:
     """Area of every cell of a regular lat/lon grid, in km²."""
     rows, cols = shape
-    lats = transform.f + transform.e * (np.arange(rows) + 0.5)
-    lons = transform.c + transform.a * (np.arange(cols) + 0.5)
-    return pyflwdir.gis_utils.reggrid_area(lats, lons) / 1e6
+    # reggrid_area needs two cells per axis to know the spacing (one gives NaN).
+    nr, nc = max(rows, 2), max(cols, 2)
+    lats = transform.f + transform.e * (np.arange(nr) + 0.5)
+    lons = transform.c + transform.a * (np.arange(nc) + 0.5)
+    return pyflwdir.gis_utils.reggrid_area(lats, lons)[:rows, :cols] / 1e6

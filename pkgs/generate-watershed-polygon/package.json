@@ -6,6 +6,7 @@
   "license": "MPL-2.0",
   "scripts": {
     "build:sagami": "uv run python -m generate_watershed_polygon sagami",
+    "build:japan": "uv run python -m generate_watershed_polygon japan",
     "verify": "uv run ruff check . && uv run ruff format --check . && uv run pytest -q"
   }
 }

@@ -9,6 +9,7 @@ dependencies = [
     "numpy>=2.5.5",
     "pyflwdir>=0.6.0",
     "rasterio>=1.5.2",
+    "scipy>=1.18.1",
 ]
 
 [build-system]

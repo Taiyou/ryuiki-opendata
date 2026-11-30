@@ -13,7 +13,7 @@ from affine import Affine
 from rasterio.features import shapes
 from rasterio.transform import rowcol, xy
 
-from .depressions import Spill, joined_depressions
+from .depressions import DepressionInfo, Spill, dep_links, joined_depressions
 from .hierarchy import units
 from .names import burn_streams, load_streams, main_stem, pick_name, w05_paths
 from .raster import (
@@ -108,31 +108,61 @@ class _Basin:
     mask: np.ndarray  # main basin + joined depressions
 
 
-def _basin(system: RiverSystem, raw_dir: Path, tiles: tuple[str, ...]) -> _Basin:
-    """The system's basin on the mosaic of ``tiles``."""
+def _basin(
+    system: RiverSystem,
+    raw_dir: Path,
+    tiles: tuple[str, ...],
+    exact: bool = False,
+    depressions: list[DepressionInfo] | None = None,
+) -> _Basin:
+    """The system's basin on the mosaic of ``tiles``.
+
+    ``exact``: the mouth is the given cell itself, not snapped to the largest upstream area.
+    ``depressions``: spills resolved beforehand (japan.py); by default they are computed on
+    this mosaic.
+    """
     d8, transform = read_mosaic(raw_dir, "dir", tiles)
     upa, _ = read_mosaic(raw_dir, "upa", tiles)
-    elv, _ = read_mosaic(raw_dir, "elv", tiles)
     d8 = d8.astype("uint8")
 
     flw = pyflwdir.from_array(d8, ftype="d8", transform=transform, latlon=True)
     labels = flw.basins()
-    mr, mc = snap_mouth(upa, transform, *system.mouth)
+    mr, mc = _mouth_cell(system, upa, transform, exact)
     main_label = int(labels[mr, mc])
     if main_label == 0:
         raise ValueError(f"{system.slug}: no basin near the mouth {system.mouth} in tiles {tiles}")
 
-    pit_labels = {int(v) for v in np.unique(labels[d8 == 255])} - {0}
-    joined = [s for s in joined_depressions(labels, elv, pit_labels) if s.target == main_label]
+    if depressions is None:
+        elv, _ = read_mosaic(raw_dir, "elv", tiles)
+        pit_labels = {int(v) for v in np.unique(labels[d8 == 255])} - {0}
+        joined = [s for s in joined_depressions(labels, elv, pit_labels) if s.target == main_label]
+    else:
+        joined = [s for s in dep_links(depressions, labels, transform) if s.target == main_label]
     mask = np.isin(labels, [main_label, *(s.pit for s in joined)])
     return _Basin(tiles, d8, upa, transform, labels, main_label, joined, mask)
 
 
-def find_basin(system: RiverSystem, raw_dir: Path) -> _Basin:
+def _mouth_cell(system: RiverSystem, upa: np.ndarray, transform: Affine, exact: bool):
+    """The mouth cell: the given cell itself, or snapped to the largest upstream area."""
+    if exact:
+        return rowcol(transform, *system.mouth)
+    return snap_mouth(upa, transform, *system.mouth)
+
+
+def find_basin(
+    system: RiverSystem,
+    raw_dir: Path,
+    exact: bool = False,
+    depressions: list[DepressionInfo] | None = None,
+    start: tuple[str, ...] | None = None,
+    check_upa: bool = True,
+) -> _Basin:
     """Start from the mouth's tile; while the basin touches the border of a loaded tile whose
     neighbour exists, add that neighbour and recompute. Missing tiles (sea only) are skipped.
 
     With ``system.tiles`` set, use exactly those, and touching the mosaic edge is an error.
+    ``exact`` takes the mouth as the exact cell (national systems) and starts from the mouth's
+    tile only; ``start`` replaces the starting tiles.
     """
     if system.tiles is not None:
         b = _basin(system, raw_dir, system.tiles)
@@ -146,20 +176,26 @@ def find_basin(system: RiverSystem, raw_dir: Path) -> _Basin:
         return b
 
     available = available_tiles(raw_dir)
-    start = tile_of(*system.mouth)
-    if start not in available:
+    start_tile = tile_of(*system.mouth)
+    if start_tile not in available:
         raise FileNotFoundError(
-            f"J-FlwDir tiles not found (see AGENTS.md > Data and licenses): {start}"
+            f"J-FlwDir tiles not found (see AGENTS.md > Data and licenses): {start_tile}"
             f" (mouth of {system.slug}) under {raw_dir / 'dir'}"
         )
-    # Every tile the snap window reaches, so the mouth snaps to the same river as on a full map.
-    with rasterio.open(raw_dir / "dir" / f"{start}_dir.tif") as src:
-        r = SNAP_RADIUS * src.transform.a
-    lon, lat = system.mouth
-    window = {tile_of(lon + dx, lat + dy) for dx in (-r, 0, r) for dy in (-r, 0, r)}
-    tiles = tuple(sorted(window & available))
+    if start is not None:
+        tiles = start
+    elif exact:
+        tiles = (start_tile,)
+    else:
+        # Every tile the snap window reaches, so the mouth snaps to the same river as on a
+        # full map.
+        with rasterio.open(raw_dir / "dir" / f"{start_tile}_dir.tif") as src:
+            r = SNAP_RADIUS * src.transform.a
+        lon, lat = system.mouth
+        window = {tile_of(lon + dx, lat + dy) for dx in (-r, 0, r) for dy in (-r, 0, r)}
+        tiles = tuple(sorted(window & available))
     while True:
-        b = _basin(system, raw_dir, tiles)
+        b = _basin(system, raw_dir, tiles, exact, depressions)
         add = tiles_to_add(b.mask, b.transform, tiles, available)
         if not add:
             break
@@ -168,10 +204,10 @@ def find_basin(system: RiverSystem, raw_dir: Path) -> _Basin:
 
     # A tile missing from data/raw is taken as sea. If one was simply not downloaded, the basin
     # comes out cut short: J-FlwDir's own upstream area at the mouth gives that away.
-    mr, mc = snap_mouth(b.upa, b.transform, *system.mouth)
+    mr, mc = _mouth_cell(system, b.upa, b.transform, exact)
     expected = float(b.upa[mr, mc])
     got = float(cell_area_km2(b.mask.shape, b.transform)[b.labels == b.main_label].sum())
-    if got < expected * (1 - UPA_TOLERANCE):
+    if check_upa and got < expected * (1 - UPA_TOLERANCE):
         raise ValueError(
             f"{system.slug}: basin {got:.1f} km2 on tiles {tiles} is smaller than the upstream"
             f" area at the mouth ({expected:.1f} km2); a J-FlwDir tile is probably missing"
@@ -179,11 +215,53 @@ def find_basin(system: RiverSystem, raw_dir: Path) -> _Basin:
     return b
 
 
-def build(
-    system: RiverSystem, raw_dir: Path, names_dir: Path, depth: int, upa_min: float
-) -> Result:
-    streams = load_streams(w05_paths(names_dir, system.prefectures))
-    b = find_basin(system, raw_dir)
+def mask_geometry(mask: np.ndarray, transform: Affine) -> dict:
+    """GeoJSON (Multi)Polygon of the True cells."""
+    geoms = [g for g, _ in shapes(mask.astype("uint8"), mask=mask, transform=transform)]
+    if len(geoms) == 1:
+        return geoms[0]
+    return {"type": "MultiPolygon", "coordinates": [g["coordinates"] for g in geoms]}
+
+
+def unit_properties(
+    watershed_id: str,
+    parent_id: str | None,
+    level: int,
+    name: str | None,
+    kind: str,
+    area_km2: float,
+    lonlat: tuple[float, float],
+    generated_at: str,
+) -> dict:
+    """Output attributes of one unit, in FIELDS order."""
+    return {
+        "watershed_id": watershed_id,
+        "parent_id": parent_id,
+        "level": level,
+        "name": name,
+        "kind": kind,
+        "area_km2": round(area_km2, 3),
+        "outlet_lon": round(float(lonlat[0]), 6),
+        "outlet_lat": round(float(lonlat[1]), 6),
+        "source_version": SOURCE_VERSION,
+        "generated_at": generated_at,
+        "id_status": ID_STATUS,
+    }
+
+
+def basin_features(
+    b: _Basin,
+    slug: str,
+    name: str | None,
+    streams: list[tuple[dict, str]],
+    depth: int,
+    upa_min: float,
+    generated_at: str,
+) -> list[dict]:
+    """Pfafstetter units of one basin (``b`` may be cropped to the basin's neighbourhood).
+
+    Level 1 is the whole basin, named ``name`` (None: by its main stem like any other unit).
+    """
     d8, upa, transform, labels = b.d8, b.upa, b.transform, b.labels
     main_label, joined, system_mask = b.main_label, b.joined, b.mask
 
@@ -202,39 +280,42 @@ def build(
     upa_c = np.nan_to_num(upa[sl], nan=-1)
     upstream = flw_main.main_upstream(uparea=upa_c.ravel()).reshape(main.shape)
     stream_raster, stream_names = burn_streams(streams, main.shape, tr)
-    generated_at = date.today().isoformat()
     features = []
-    for unit, mask in units(system.slug, pfaf, depth):
+    for unit, mask in units(slug, pfaf, depth):
         r, c = outlet_cell(mask, main, upa_c)
-        lon, lat = xy(tr, r, c)
-        props = {
-            "watershed_id": unit.watershed_id,
-            "parent_id": unit.parent_id,
-            "level": unit.level,
-            "name": system.name
-            if unit.level == 1
-            else pick_name(main_stem((r, c), mask & main, upstream), stream_raster, stream_names),
-            "kind": "basin",
-            "area_km2": round(float(area[mask].sum()), 3),
-            "outlet_lon": round(float(lon), 6),
-            "outlet_lat": round(float(lat), 6),
-            "source_version": SOURCE_VERSION,
-            "generated_at": generated_at,
-            "id_status": ID_STATUS,
-        }
-        geoms = [g for g, _ in shapes(mask.astype("uint8"), mask=mask, transform=tr)]
-        geometry = (
-            geoms[0]
-            if len(geoms) == 1
-            else {"type": "MultiPolygon", "coordinates": [g["coordinates"] for g in geoms]}
+        unit_name = name if unit.level == 1 else None
+        if unit_name is None:
+            stem = main_stem((r, c), mask & main, upstream)
+            unit_name = pick_name(stem, stream_raster, stream_names)
+        props = unit_properties(
+            unit.watershed_id,
+            unit.parent_id,
+            unit.level,
+            unit_name,
+            "basin",
+            float(area[mask].sum()),
+            xy(tr, r, c),
+            generated_at,
         )
-        features.append({"type": "Feature", "geometry": geometry, "properties": props})
+        features.append(
+            {"type": "Feature", "geometry": mask_geometry(mask, tr), "properties": props}
+        )
+    return features
 
+
+def build(
+    system: RiverSystem, raw_dir: Path, names_dir: Path, depth: int, upa_min: float
+) -> Result:
+    streams = load_streams(w05_paths(names_dir, system.prefectures))
+    b = find_basin(system, raw_dir)
+    features = basin_features(
+        b, system.slug, system.name, streams, depth, upa_min, date.today().isoformat()
+    )
     return Result(
         system=system,
         tiles=b.tiles,
         features=features,
-        spills=[_spill_dict(s, transform) for s in joined],
+        spills=[_spill_dict(s, b.transform) for s in b.joined],
         params={"depth": depth, "upa_min_km2": upa_min},
     )
 

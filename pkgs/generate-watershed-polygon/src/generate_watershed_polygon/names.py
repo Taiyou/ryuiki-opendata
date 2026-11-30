@@ -32,16 +32,65 @@ def w05_paths(raw_dir: Path, prefectures: tuple[str, ...]) -> list[Path]:
     return paths
 
 
-def load_streams(paths: list[Path]) -> list[tuple[dict, str]]:
-    """Named stream lines as (GeoJSON geometry, name)."""
+#: W05 attribute holding the river name, and the encoding of the .dbf (same in W05-06 to -09).
+NAME_FIELD = "W05_004"
+ENCODING = "cp932"
+#: Every prefecture of every W05 version under data/raw/ksj/ (one version per prefecture).
+W05_GLOB = "W05-*/*/W05-*_*-g_Stream.shp"
+
+
+def w05_all_paths(ksj_dir: Path) -> list[Path]:
+    """All W05 stream shapefiles under ``ksj_dir`` (data/raw/ksj), sorted."""
+    return sorted(ksj_dir.glob(W05_GLOB))
+
+
+def load_streams(
+    paths: list[Path], bbox: tuple[float, float, float, float] | None = None
+) -> list[tuple[dict, str]]:
+    """Named stream lines as (GeoJSON geometry, name); only those meeting ``bbox`` if given
+    (minx, miny, maxx, maxy)."""
     streams = []
     for path in paths:
-        with fiona.open(path, encoding="cp932") as src:
-            for f in src:
-                name = (f["properties"].get("W05_004") or "").strip()
+        with fiona.open(path, encoding=ENCODING) as src:
+            if bbox is not None:
+                x0, y0, x1, y1 = src.bounds
+                if x1 < bbox[0] or x0 > bbox[2] or y1 < bbox[1] or y0 > bbox[3]:
+                    continue
+            for f in src if bbox is None else src.filter(bbox=bbox):
+                name = (f["properties"].get(NAME_FIELD) or "").strip()
                 if name and name != UNNAMED:
                     streams.append((f["geometry"].__geo_interface__, name))
     return streams
+
+
+class StreamIndex:
+    """Streams with their bounding boxes, to hand each basin only the lines near it."""
+
+    def __init__(self, streams: list[tuple[dict, str]]):
+        self.streams = streams
+        self.bounds = np.array([_bounds(g) for g, _ in streams]).reshape(-1, 4)
+
+    def near(self, bounds: tuple[float, float, float, float]) -> list[tuple[dict, str]]:
+        x0, y0, x1, y1 = bounds
+        b = self.bounds
+        hit = (b[:, 0] <= x1) & (b[:, 2] >= x0) & (b[:, 1] <= y1) & (b[:, 3] >= y0)
+        return [self.streams[i] for i in np.nonzero(hit)[0]]
+
+
+def _bounds(geom: dict) -> tuple[float, float, float, float]:
+    pts = np.array(_flatten(geom["coordinates"]))
+    return (
+        float(pts[:, 0].min()),
+        float(pts[:, 1].min()),
+        float(pts[:, 0].max()),
+        float(pts[:, 1].max()),
+    )
+
+
+def _flatten(coords) -> list:
+    if coords and isinstance(coords[0][0], (int, float)):
+        return [c[:2] for c in coords]
+    return [p for part in coords for p in _flatten(part)]
 
 
 def burn_streams(

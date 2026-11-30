@@ -35,5 +35,6 @@ Project settings: Root Directory `pkgs/map-preview` with "Include files outside 
 
 ## Invariants
 
+- `dev` serves maplibre-gl unbundled, so it hides bundling bugs (a missing worker left the first deploy blank). Check map changes on `vite preview` of a build too; `setWorkerUrl` in `App.tsx` and `check-dist.mjs` keep the worker emitted.
 - Pipelines write viewer-ready WGS84 GeoJSON (with `metadata` credit) into one of those directories; this viewer must keep working without code changes when a new output appears.
 - Keep pure logic in `src/decorate.ts` / `src/layerUrls.ts` / `server/layers.ts` with tests; `App.tsx` stays thin.

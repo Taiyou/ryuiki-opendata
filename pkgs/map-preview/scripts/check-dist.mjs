@@ -1,5 +1,6 @@
-// Smoke check for the static build: every layer in dist/__layers/index.json
-// exists at the path the app fetches, and no local scratch output slipped in.
+// Smoke check for the static build: the MapLibre worker is emitted (without it
+// the deployed map is blank), every layer in dist/__layers/index.json exists at
+// the path the app fetches, and no local scratch output slipped in.
 import fs from "node:fs";
 import path from "node:path";
 
@@ -8,6 +9,12 @@ const list = JSON.parse(
   fs.readFileSync(path.join(dist, "__layers/index.json"), "utf8"),
 );
 const problems = [];
+if (
+  !fs
+    .readdirSync(path.join(dist, "assets"))
+    .some((f) => f.startsWith("maplibre-gl-worker"))
+)
+  problems.push("maplibre-gl worker missing from dist/assets (setWorkerUrl)");
 if (list.length === 0) problems.push("index.json lists no layers");
 for (const { id, bytes } of list) {
   if (!id.startsWith("data/watersheds/"))

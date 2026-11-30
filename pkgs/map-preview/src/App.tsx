@@ -9,8 +9,12 @@ import {
   Popup,
   ScaleControl,
   type StyleSpecification,
+  setWorkerUrl,
 } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
+// maplibre-gl loads its worker from next to its own file, which a bundled build
+// does not emit; without this, a deployed map stays blank (no tiles, no layers).
+import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   attributionFor,
@@ -21,6 +25,8 @@ import {
   levelView,
 } from "./decorate";
 import { LAYER_INDEX, layerPath } from "./layerUrls";
+
+setWorkerUrl(workerUrl);
 
 type Layer = { id: string; visible: boolean } & Decorated;
 

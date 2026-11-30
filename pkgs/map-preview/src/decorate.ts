@@ -95,3 +95,32 @@ export function levelView(level: number | null, hasLevels: boolean): LevelView {
     ],
   };
 }
+
+const escapeHtml = (s: string) =>
+  s.replace(
+    /[&<>"']/g,
+    (c) =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
+        c
+      ] as string,
+  );
+
+/**
+ * MapLibre attribution HTML for a layer, from the `metadata` block our
+ * pipelines write (`credit`, `license`, `source_url`). Every value is escaped
+ * and only http(s) links are kept, because the attribution control renders HTML.
+ * Undefined when the file carries no credit.
+ */
+export function attributionFor(fc: unknown): string | undefined {
+  const meta = (fc as { metadata?: unknown } | null)?.metadata;
+  if (typeof meta !== "object" || meta === null) return undefined;
+  const { credit, license, source_url } = meta as Record<string, unknown>;
+  if (typeof credit !== "string" || credit.trim() === "") return undefined;
+  const text =
+    typeof source_url === "string" && /^https?:\/\//.test(source_url)
+      ? `<a href="${escapeHtml(source_url)}" target="_blank" rel="noopener">${escapeHtml(credit)}</a>`
+      : escapeHtml(credit);
+  return typeof license === "string" && license.trim() !== ""
+    ? `${text}（${escapeHtml(license)}）`
+    : text;
+}

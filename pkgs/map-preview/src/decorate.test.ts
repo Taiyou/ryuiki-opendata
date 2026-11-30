@@ -1,6 +1,7 @@
 import type { FeatureCollection } from "geojson";
 import { describe, expect, it } from "vitest";
 import {
+  attributionFor,
   CHILD_LINE_WIDTH,
   colorFor,
   decorate,
@@ -101,5 +102,38 @@ describe("levelView", () => {
     const plain = { fill: null, line: null, lineWidth: 1 };
     expect(levelView(2, false)).toEqual(plain);
     expect(levelView(null, true)).toEqual(plain);
+  });
+});
+
+describe("attributionFor", () => {
+  const meta = {
+    credit: "J-FlwDir を加工して作成",
+    license: "CC BY 4.0",
+    source_url: "https://global-hydrodynamics.github.io/J-FlwDir",
+  };
+
+  it("links the credit to its source and appends the licence", () => {
+    expect(attributionFor({ metadata: meta })).toBe(
+      '<a href="https://global-hydrodynamics.github.io/J-FlwDir" target="_blank" rel="noopener">J-FlwDir を加工して作成</a>（CC BY 4.0）',
+    );
+  });
+
+  it("escapes HTML and drops non-http links", () => {
+    expect(
+      attributionFor({
+        metadata: {
+          credit: '<img src=x onerror="alert(1)">',
+          source_url: "javascript:alert(1)",
+        },
+      }),
+    ).toBe("&lt;img src=x onerror=&quot;alert(1)&quot;&gt;");
+  });
+
+  it("is undefined without a credit", () => {
+    expect(attributionFor({ type: "FeatureCollection" })).toBeUndefined();
+    expect(
+      attributionFor({ metadata: { license: "CC BY 4.0" } }),
+    ).toBeUndefined();
+    expect(attributionFor(null)).toBeUndefined();
   });
 });

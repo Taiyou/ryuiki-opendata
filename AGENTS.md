@@ -86,7 +86,7 @@ Stop and ask when: the same check fails 3 times for different reasons, the fix n
 
 Each workspace package has its own `AGENTS.md`. **Read the relevant one before working in a package.** Add each new package here as `` `pkgs/<name>/AGENTS.md` — <one line> ``.
 
-- `pkgs/map-preview/AGENTS.md` — local Vite + React + MapLibre viewer that overlays watershed GeoJSON outputs on OSM
+- `pkgs/map-preview/AGENTS.md` — Vite + React + MapLibre viewer that overlays watershed GeoJSON outputs on a MapTiler base map; local dev, or a static Vercel deploy of `data/watersheds/`
 - `pkgs/generate-watershed-polygon/AGENTS.md` — Python/uv pipeline: J-FlwDir → nested watershed polygons + provisional IDs (相模川 first)
 
 ## Monorepo layout

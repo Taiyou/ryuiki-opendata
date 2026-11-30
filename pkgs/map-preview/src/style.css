@@ -51,8 +51,26 @@ aside li {
   color: #b91c1c;
 }
 
-.map {
+.map-wrap {
   flex: 1;
+  position: relative;
+}
+
+.map {
+  position: absolute;
+  inset: 0;
+}
+
+.maptiler-logo {
+  position: absolute;
+  left: 10px;
+  bottom: 10px;
+  z-index: 1;
+}
+
+.maptiler-logo img {
+  display: block;
+  height: 24px;
 }
 
 .maplibregl-popup-content table {

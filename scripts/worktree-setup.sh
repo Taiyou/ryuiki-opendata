@@ -21,6 +21,7 @@ log() { { echo "$*" > "$TTY"; } 2>/dev/null || true; }
 # Add a package's .env here when you add one (see AGENTS.md > Adding a workspace package).
 ENV_FILES=(
   ".claude/settings.local.json"
+  "pkgs/map-preview/.env.local"
 )
 for f in "${ENV_FILES[@]}"; do
   if [ -f "${REPO_PATH}/$f" ]; then

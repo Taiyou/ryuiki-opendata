@@ -13,15 +13,20 @@ import {
 import "maplibre-gl/dist/maplibre-gl.css";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  attributionFor,
   type Decorated,
   decorate,
   defaultLevel,
   displayProps,
   levelView,
 } from "./decorate";
+import { LAYER_INDEX, layerPath } from "./layerUrls";
 
 type Layer = { id: string; visible: boolean } & Decorated;
 
+const MAPTILER_KEY = import.meta.env.VITE_MAPTILER_KEY;
+
+/** Local fallback when no MapTiler key is set; Vercel builds require the key (vite.config.ts). */
 const OSM_STYLE: StyleSpecification = {
   version: 8,
   sources: {
@@ -35,6 +40,11 @@ const OSM_STYLE: StyleSpecification = {
   },
   layers: [{ id: "osm", type: "raster", source: "osm" }],
 };
+
+/** MapTiler's style carries its own attribution (© MapTiler © OpenStreetMap contributors). */
+const BASE_STYLE: StyleSpecification | string = MAPTILER_KEY
+  ? `https://api.maptiler.com/maps/streets-v2/style.json?key=${encodeURIComponent(MAPTILER_KEY)}`
+  : OSM_STYLE;
 
 const srcId = (id: string) => `src:${id}`;
 
@@ -92,9 +102,21 @@ export function App() {
       throw new Error("FeatureCollection ではありません");
     const dec = decorate(fc);
     const existing = map.getSource(srcId(id)) as GeoJSONSource | undefined;
-    if (existing) existing.setData(dec.data);
+    const attribution = attributionFor(fc);
+    if (existing && existing.attribution === attribution)
+      existing.setData(dec.data);
     else {
-      map.addSource(srcId(id), { type: "geojson", data: dec.data });
+      // Attribution is fixed at addSource, so a reload with a new credit rebuilds the source.
+      if (existing) {
+        map.removeLayer(`fill:${id}`);
+        map.removeLayer(`line:${id}`);
+        map.removeSource(srcId(id));
+      }
+      map.addSource(srcId(id), {
+        type: "geojson",
+        data: dec.data,
+        attribution,
+      });
       map.addLayer({
         id: `fill:${id}`,
         type: "fill",
@@ -120,7 +142,7 @@ export function App() {
     if (!container.current) return;
     const map = new MlMap({
       container: container.current,
-      style: OSM_STYLE,
+      style: BASE_STYLE,
       center: [139.2, 35.5],
       zoom: 8,
     });
@@ -146,15 +168,17 @@ export function App() {
     map.on("load", async () => {
       let list: { id: string }[];
       try {
-        list = await (await fetch("/__layers")).json();
+        const res = await fetch(`/${LAYER_INDEX}`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        list = await res.json();
       } catch (e) {
-        addError(`/__layers: ${String(e)}`);
+        addError(`/${LAYER_INDEX}: ${String(e)}`);
         return;
       }
       // Each file on its own: a half-written or invalid file must not hide the rest.
       for (const { id } of list) {
         try {
-          const res = await fetch(`/__layers/${encodeURIComponent(id)}`);
+          const res = await fetch(`/${layerPath(id)}`);
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
           addLayer(id, await res.json());
         } catch (e) {
@@ -213,7 +237,13 @@ export function App() {
     <div className="app">
       <aside>
         <h1>流域マップ プレビュー</h1>
-        {layers.length === 0 && (
+        {!MAPTILER_KEY && (
+          <p className="hint">
+            <code>VITE_MAPTILER_KEY</code> が未設定のため OSM
+            タイルを表示しています（ローカル確認用）。
+          </p>
+        )}
+        {layers.length === 0 && import.meta.env.DEV && (
           <p className="hint">
             <code>out/</code> か <code>pkgs/*/out/</code> に *.geojson
             を置いて再読み込みするか、ここへドロップしてください。
@@ -261,7 +291,23 @@ export function App() {
           </p>
         ))}
       </aside>
-      <div ref={container} className="map" />
+      <div className="map-wrap">
+        <div ref={container} className="map" />
+        {MAPTILER_KEY && (
+          // MapTiler's terms ask for its logo on maps using its tiles.
+          <a
+            className="maptiler-logo"
+            href="https://www.maptiler.com"
+            target="_blank"
+            rel="noopener"
+          >
+            <img
+              src="https://api.maptiler.com/resources/logo.svg"
+              alt="MapTiler logo"
+            />
+          </a>
+        )}
+      </div>
     </div>
   );
 }

@@ -9,7 +9,11 @@ export type LayerEntry = {
 
 /** Directories (relative to the repo root) scanned for *.geojson outputs. */
 export function outputDirs(repoRoot: string): string[] {
-  const dirs = [path.join(repoRoot, "out")];
+  // data/watersheds = published (committed) outputs; out/ = local scratch outputs.
+  const dirs = [
+    path.join(repoRoot, "data", "watersheds"),
+    path.join(repoRoot, "out"),
+  ];
   const pkgs = path.join(repoRoot, "pkgs");
   if (fs.existsSync(pkgs)) {
     for (const name of fs.readdirSync(pkgs)) {

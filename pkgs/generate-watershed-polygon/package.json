@@ -1,0 +1,11 @@
+{
+  "name": "@ryuiki/generate-watershed-polygon",
+  "version": "0.0.0",
+  "private": true,
+  "description": "J-FlwDir から入れ子の流域ポリゴンと流域IDを計算する（Python / uv）",
+  "license": "MPL-2.0",
+  "scripts": {
+    "build:sagami": "uv run python -m generate_watershed_polygon sagami",
+    "verify": "uv run ruff check . && uv run ruff format --check . && uv run pytest -q"
+  }
+}

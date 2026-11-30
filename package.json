@@ -12,7 +12,8 @@
     "biome:check": "biome check --write .",
     "biome:format": "biome format --write .",
     "verify": "scripts/verify.sh",
-    "prepare": "lefthook install"
+    "prepare": "lefthook install",
+    "map-preview": "pnpm --filter @ryuiki/map-preview"
   },
   "packageManager": "pnpm@10.15.0",
   "devDependencies": {

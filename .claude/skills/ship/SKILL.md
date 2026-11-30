@@ -45,6 +45,7 @@ description: ryuiki-opendata の実装ループを最後まで回す — issue/�
    - 受け入れ基準のチェックリスト（確認済みのものに ✅）
    - 実行した検証（`scripts/verify.sh` の PASS 行を貼る）
    - データ・ライセンスへの影響（新しい出典、ライセンス判断、流域 ID の変更、公開物の変更）。無ければ「なし」と書く
+   - 地図・画面・図の変更があればスクショ。`pnpm map-preview dev` などを起動し、`google-chrome --headless=new --window-size=1400,900 --virtual-time-budget=20000 --screenshot=<scratchpad>/x.png <URL>` で撮って、`Read` で中身を確かめてから付ける。本文には `![説明](./x.png)` と書き、画像のあるディレクトリで `gh pr create|edit --body-file body.md --attach './x.png#説明'` を実行する（gh 2.99 以上。本文中の参照が GitHub の URL に書き換わる）。画像はリポジトリにコミットしない
 4. Lefthook が落ちたら原因を直して新しいコミットを作る。`--no-verify` は使わない。
 
 ## 5. PR を見張る

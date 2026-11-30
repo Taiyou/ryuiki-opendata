@@ -20,9 +20,12 @@ __pycache__/
 
 # Source data and build outputs. J-FlwDir must not be redistributed as-is,
 # so raw tiles never enter git. Published artifacts go to releases, not git.
-**/data/raw/
+**/data/raw
 **/out/
 *.tif
 *.tiff
 *.pmtiles
 *.parquet
+
+# Build output
+**/dist/

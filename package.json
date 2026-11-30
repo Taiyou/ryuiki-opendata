@@ -1,0 +1,27 @@
+{
+  "name": "ryuiki-opendata",
+  "version": "0.0.0",
+  "private": true,
+  "description": "流域オープンデータカタログ — データ収集ファクトリーとオープン流域マップ",
+  "repository": "https://github.com/yu23ki14/ryuiki-opendata",
+  "license": "MPL-2.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "biome:check": "biome check --write .",
+    "biome:format": "biome format --write .",
+    "verify": "scripts/verify.sh",
+    "prepare": "lefthook install"
+  },
+  "packageManager": "pnpm@10.15.0",
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.9",
+    "lefthook": "^2.2.4"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "lefthook"
+    ]
+  }
+}

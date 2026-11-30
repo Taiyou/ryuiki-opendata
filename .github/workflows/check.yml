@@ -1,0 +1,43 @@
+name: Verify (scripts/verify.sh)
+
+# CI runs exactly what the agent loop runs locally: scripts/verify.sh against
+# the PR's base. It discovers workspace packages itself, so this file does not
+# need to change when a package is added.
+
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main
+
+concurrency:
+  group: verify-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      # Python packages (geo pipeline) run through `uv run` from their package.json scripts.
+      - uses: astral-sh/setup-uv@v6
+      - run: pnpm install --frozen-lockfile
+      - name: Sync Python packages
+        run: for p in pkgs/*/pyproject.toml; do [ -f "$p" ] && (cd "$(dirname "$p")" && uv sync --frozen); done; true
+      - name: Verify affected packages
+        if: github.event_name == 'pull_request'
+        run: scripts/verify.sh
+        env:
+          VERIFY_BASE_REF: origin/${{ github.base_ref }}
+      - name: Verify every package (main)
+        if: github.event_name == 'push'
+        run: scripts/verify.sh --all

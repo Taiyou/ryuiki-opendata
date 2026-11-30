@@ -1,0 +1,28 @@
+**/.DS_Store
+node_modules
+.claude/worktrees/
+.claude/settings.local.json
+.worktree-setup.log
+
+# Secrets / env
+**/.env
+**/.env.*
+!**/.env.example
+*.pem
+*.key
+
+# Python (packages that need the geo stack, managed with uv)
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+
+# Source data and build outputs. J-FlwDir must not be redistributed as-is,
+# so raw tiles never enter git. Published artifacts go to releases, not git.
+**/data/raw/
+**/out/
+*.tif
+*.tiff
+*.pmtiles
+*.parquet

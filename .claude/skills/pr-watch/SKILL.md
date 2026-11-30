@@ -21,6 +21,10 @@ gh pr view <n> --json state,isDraft,mergeable,mergeStateStatus,headRefName,revie
 
 `mergeable == CONFLICTING` なら `git fetch origin main && git rebase origin/main`（共有ブランチや他人のコミットがあるなら merge）。解消後に `scripts/verify.sh` を通し、`git push --force-with-lease`。
 
+- 衝突は塊（hunk）ごとに解く。`git checkout --ours/--theirs <file>` でファイルを丸ごと片方にしない（rebase 中の `--theirs` は古い main を土台にした版なので、main 側の変更が消える）。
+- 解いた後、`git diff origin/main --stat` で、このブランチが本来変えるファイルだけになっているかを確かめる。
+- push 後、CI が緑になるまで「解消した」と報告しない。
+
 ## 3. CI
 
 `gh pr checks <n>`

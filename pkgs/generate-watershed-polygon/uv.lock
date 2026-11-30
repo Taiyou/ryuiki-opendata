@@ -106,6 +106,7 @@ dependencies = [
     { name = "numpy" },
     { name = "pyflwdir" },
     { name = "rasterio" },
+    { name = "scipy" },
 ]
 
 [package.dev-dependencies]
@@ -120,6 +121,7 @@ requires-dist = [
     { name = "numpy", specifier = ">=2.5.5" },
     { name = "pyflwdir", specifier = ">=0.6.0" },
     { name = "rasterio", specifier = ">=1.5.2" },
+    { name = "scipy", specifier = ">=1.18.1" },
 ]
 
 [package.metadata.requires-dev]

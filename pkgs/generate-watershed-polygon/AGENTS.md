@@ -10,6 +10,8 @@ Python 3.12–3.13 + uv (pyflwdir, rasterio, fiona, numpy). `requires-python` st
 
 ```
 pnpm generate-watershed-polygon build:sagami   # → data/watersheds/sagami/ (committed)
+pnpm generate-watershed-polygon build:japan    # all of Japan → out/japan/ (local) + data/watersheds/japan/ (committed); one command, ~67 min, peak ~26 GB (one giant basin alone)
+pnpm generate-watershed-polygon build:japan --tiles n35e139,n35e138 --workers 2   # regional run; the merge then keeps every tile found in out/japan/
 pnpm generate-watershed-polygon verify         # ruff + pytest (no real data needed)
 pnpm map-preview dev                           # shows data/watersheds/ on OSM
 ```
@@ -17,7 +19,7 @@ pnpm map-preview dev                           # shows data/watersheds/ on OSM
 ## Source data
 
 - J-FlwDir v1.4 at `data/raw/jflwdir/v1.4/{dir,upa,elv}/` (1°×1° GeoTIFF). CC BY 4.0; download needs the registration form on https://global-hydrodynamics.github.io/J-FlwDir — ask a human, and never write the download link or password into the repo.
-- 国土数値情報 河川 (W05, 平成20年度) at `data/raw/ksj/W05-08/<pref>/W05-08_<pref>-g_Stream.shp` (`https://nlftp.mlit.go.jp/ksj/gml/data/W05/W05-08/W05-08_<pref>_GML.zip`, no registration). Non-commercial: use it locally only to look up river names (names are common facts); never commit or publish its geometry, and never use it for boundaries.
+- 国土数値情報 河川 (W05) at `data/raw/ksj/W05-<YY>/<pref>/W05-<YY>_<pref>-g_Stream.shp` (YY = 06–09; one version per prefecture, all 47 present; `https://nlftp.mlit.go.jp/ksj/gml/data/W05/W05-<YY>/W05-<YY>_<pref>_GML.zip`, no registration). Name = `W05_004` (cp932; unnamed = 名称不明 or empty); no `.prj` (lon/lat assumed). Non-commercial: use it locally only to look up river names (names are common facts); never commit or publish its geometry, and never use it for boundaries.
 - YAMAP boundaries have no open licence: compare only counts and names.
 
 Add dependencies with `uv add <name>` (dev: `uv add --dev`), run from this directory.
@@ -31,6 +33,18 @@ Add dependencies with `uv add <name>` (dev: `uv add --dev`), run from this direc
 5. `names.py` — a unit's name is its main stem's: trace upstream from the outlet along `main_upstream`, then take the W05 name (excluding 名称不明) lying exactly on the most of those cells; no overlap or a tie leaves the name empty (never borrow the neighbouring river's name). Level 1 uses `RiverSystem.name`. Names are common facts, so no 国土数値情報 credit is added (decided 2026-11-30).
 6. `build.write` — `watersheds_<slug>.geojson` (with `metadata`), `watershed_ids.csv`, `metadata.json` (credit, licence, params, joined depressions, area validation).
 
+## Nationwide run (`japan.py`, `analysis.py`, `components.py`, `merge.py`, `class_a.py`)
+
+`python -m generate_watershed_polygon japan` — every land cell of Japan in exactly one level-1 unit (`kind`): `basin` (sea-draining, mouth upa ≥ `SYSTEM_MIN_KM2` = 10 km², Pfafstetter like sagami, also a depression that spills into another depression), `coast_group` (8-connected union of the small sea-draining basins of a land component that has a system), `island` (land component without a system). Groups and islands are not subdivided and have no name.
+
+1. Scan (all tiles, pool): label land components per tile, merge labels across tile borders (union-find), flag components that contain a system. Resolve each depression (d8 = 255) once on a mosaic that holds all of it → `out/japan/depressions.json` (cache; delete it when the data changes).
+2. Per centre tile (pool, one tile per process): mosaic of the tile + its existing neighbours, flow once. The tile builds the units whose reference cell lies in it: a basin's mouth, a depression's pit, the largest mouth of a group/island. A unit touching a border that faces an unloaded available tile is not built by the tile worker: it is returned as a deferred `Job`. Phase 2 of `japan.run` runs the jobs one at a time, each in a fresh process, on a growing mosaic (`find_basin(exact=True)` for basins, `_grow_cc` for groups/islands; the giants 石狩川・利根川・信濃川・北上川 need 11–27 GB), then the parent finishes the tile (IDs, files). Workers are spawned processes in a `ProcessPoolExecutor`, one task per process; a worker killed by the OOM killer raises `BrokenProcessPool` instead of hanging. Mouths are used as given (no snapping).
+3. Provisional IDs `<tile>-<seq>` (3 digits): basins by area, then coast groups, then islands; ties north→south, west→east. Sub-units `<id>-<pfaf>`.
+4. Names: W05 streams read per tile (bbox filter) and handed to each basin; none found → empty names and a warning.
+5. Outputs per tile in `out/japan/` (gitignored): `<tile>.geojson|csv|json`. `merge.py` rebuilds `data/watersheds/japan/{watershed_ids.csv,metadata.json,class_a_validation.csv}` from all tiles found there; `class_a.py` matches each 一級水系 to the nearest basin outlet within 5 km that reaches half the published area (else the largest nearby). `class_a_notes.csv` (code, cause, note, extra_mouths) holds researched causes; `extra_mouths` (`lon lat;…`, outlets not IDs, since IDs are provisional) adds the basins D8 split off (distributaries, estuary tributaries) into `combined_area_km2`. A stale extra mouth is an error, and a test requires a note on every row off by more than 5%.
+
+Memory: a 3×3 mosaic takes 1–5 GB per worker (measured max 5.1 GB), so `--workers` defaults to 4 (≈20 GB; 5 workers plus concurrent giants reached 31.6 GB and were OOM-killed). Deferred jobs run alone (up to ~27 GB).
+
 ## Invariants
 
 - IDs (`<slug>`, `<slug>-<pfaf prefix>`) are **provisional** until milestone 3 fixes the ID spec; do not publish them as permanent.
@@ -39,4 +53,5 @@ Add dependencies with `uv add <name>` (dev: `uv add --dev`), run from this direc
 - A unit's outlet is chosen on the main network only (`outlet_cell`), never inside a joined depression.
 - `RiverSystem.tiles` is only an optional override; with it, a basin reaching the mosaic edge is an error. 天竜川 picks 6 tiles and peaks at ~2.5 GB RAM.
 - Children partition their parent exactly (same cells; areas sum to the parent's).
+- Level-1 units of the nationwide run partition the land: total area within 0.5% of J-FlwDir's land area (checked in `metadata.json`); a unit is built by exactly one tile.
 - Validation for 相模川: area within ±5% of the published 1,680 km² (currently +1.5%).

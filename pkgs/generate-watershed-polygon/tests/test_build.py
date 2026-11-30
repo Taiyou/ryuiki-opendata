@@ -80,7 +80,7 @@ def names(tmp_path):
 
 
 def system():
-    return RiverSystem("toy", "テスト川", ("t",), MOUTH, ("99",), 0.03, "test")
+    return RiverSystem("toy", "テスト川", MOUTH, ("99",), 0.03, "test", tiles=("t",))
 
 
 def test_level1_covers_basin_and_joined_depression(raw, names):
@@ -118,7 +118,7 @@ def test_basin_touching_the_tile_edge_is_an_error(tmp_path, names):
         (tmp_path / kind).mkdir()
         _write(tmp_path / kind / f"t_{kind}.tif", arr, transform)
     mouth = (ORIGIN[0] + 6.5 * RES, ORIGIN[1] - 2.5 * RES)
-    s = RiverSystem("toy", "テスト川", ("t",), mouth, ("99",), 1, "t")
+    s = RiverSystem("toy", "テスト川", mouth, ("99",), 1, "t", tiles=("t",))
     with pytest.raises(ValueError, match="edge of tiles"):
         build(s, tmp_path, names, depth=1, upa_min=0.0)
 

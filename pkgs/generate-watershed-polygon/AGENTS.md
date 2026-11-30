@@ -24,7 +24,7 @@ Add dependencies with `uv add <name>` (dev: `uv add --dev`), run from this direc
 
 ## Pipeline (`src/generate_watershed_polygon/`)
 
-1. `raster.py` — mosaic the system's tiles (`systems.py`) for `dir`, `upa`, `elv`.
+1. `raster.py` + `build.find_basin` — tiles are chosen automatically: start from the tiles the mouth's snap window reaches; while the basin touches the border of a loaded tile whose neighbour exists, add that neighbour (diagonal for a corner) and recompute. A tile missing from `data/raw` is taken as a sea-only square: skipped, and gaps in the `dir` mosaic are filled with sea (247), never 0 (= mouth). Since an undownloaded tile looks the same, the basin must reach J-FlwDir's `upa` at the mouth within 1% (`UPA_TOLERANCE`) or it is an error. Metadata records the tiles used (`system.tiles`).
 2. `build.py` — snap the configured mouth to the largest upstream area within 200 cells; the system is that outlet's basin.
 3. `depressions.py` — inland depressions (d8 = 255) join the basin across their lowest rim point, **only when that basin drains to the sea**; a depression spilling into another depression stays closed. This puts 河口湖 into 相模川 (+144.5 km²) without pulling in 精進湖・本栖湖 through it.
 4. `hierarchy.py` — Pfafstetter codes from pyflwdir (`depth` digits, unsplittable units padded with 1). Level 1 = system, level k = (k−1)-digit prefix. A unit is emitted only if its parent has ≥ 2 children. A joined depression takes the code of the cell it spills into.
@@ -37,6 +37,6 @@ Add dependencies with `uv add <name>` (dev: `uv add --dev`), run from this direc
 - Output attributes follow the table in `docs/watershed-map-plan.md`; tests assert the field list.
 - Every output carries `CREDIT`, `SOURCE_URL` and `CC BY 4.0` (`build.py`); the CSV carries `id_status`.
 - A unit's outlet is chosen on the main network only (`outlet_cell`), never inside a joined depression.
-- A system whose basin reaches the mosaic edge is an error: add tiles to `systems.py`.
+- `RiverSystem.tiles` is only an optional override; with it, a basin reaching the mosaic edge is an error. 天竜川 picks 6 tiles and peaks at ~2.5 GB RAM.
 - Children partition their parent exactly (same cells; areas sum to the parent's).
 - Validation for 相模川: area within ±5% of the published 1,680 km² (currently +1.5%).

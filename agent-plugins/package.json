@@ -1,0 +1,21 @@
+{
+  "name": "@ryuiki/agent-plugins",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "配布するエージェントプラグイン（Agent Plugins 形式 + Claude Code 形式）と、その検証",
+  "license": "MPL-2.0",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "verify": "tsc --noEmit && vitest run"
+  },
+  "devDependencies": {
+    "@ryuiki/catalog-factory": "workspace:*",
+    "@ryuiki/watershed-api": "workspace:*",
+    "@types/node": "^26.6.11",
+    "ajv": "^8.20.0",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

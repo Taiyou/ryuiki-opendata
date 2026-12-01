@@ -93,6 +93,18 @@ describe("KUKAN token", () => {
     });
   });
 
+  it("reads a plugin's empty or unexpanded token header as no token", async () => {
+    for (const auth of [
+      "Bearer",
+      "Bearer ",
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: the literal header Claude Code may send
+      "Bearer ${user_config.kukan_token}",
+    ])
+      expect(await probeToken("/mcp", { authorization: auth })).toBe(
+        new MissingTokenError().message,
+      );
+  });
+
   it("is never a tool argument", async () => {
     const c = await connect("/mcp");
     const { tools } = await c.listTools();

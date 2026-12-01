@@ -1,0 +1,15 @@
+{
+  "name": "ryuiki-opendata",
+  "description": "流域オープンデータカタログのエージェントプラグイン",
+  "owner": {
+    "name": "Code for Japan 流域オープンデータ",
+    "url": "https://github.com/yu23ki14/ryuiki-opendata"
+  },
+  "plugins": [
+    {
+      "name": "datafactory",
+      "source": "./agent-plugins/datafactory",
+      "description": "流域 ID の解決と、KUKAN への非公開の下書きの登録（MCP + スキル）。流域 ID は v0（デモ）"
+    }
+  ]
+}

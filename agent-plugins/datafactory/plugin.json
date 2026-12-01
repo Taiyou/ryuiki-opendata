@@ -1,0 +1,14 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "datafactory",
+  "version": "0.1.0",
+  "description": "流域オープンデータカタログのデータファクトリー。流域 ID の解決（watershed-api）と、KUKAN への非公開の下書きの登録（catalog-factory）の MCP、登録の進め方のスキル。流域 ID は v0（デモ）",
+  "author": {
+    "name": "Code for Japan 流域オープンデータ",
+    "url": "https://github.com/yu23ki14/ryuiki-opendata"
+  },
+  "homepage": "https://github.com/yu23ki14/ryuiki-opendata/tree/main/agent-plugins/datafactory",
+  "repository": "https://github.com/yu23ki14/ryuiki-opendata",
+  "license": "MPL-2.0",
+  "keywords": ["watershed", "open-data", "kukan", "mcp", "流域"]
+}

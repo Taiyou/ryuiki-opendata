@@ -123,7 +123,8 @@ done <<<"$TARGETS"
 
 # --- Invariant warnings (not failures: a human/agent must judge) -------------
 WARN=()
-if grep -qE '(^|/)pkgs/[^/]+/package\.json$' <<<"$(git diff --name-only --diff-filter=A "$BASE"; git ls-files --others --exclude-standard)"; then
+ADDED=$(git diff --name-only --diff-filter=A "$BASE"; git ls-files --others --exclude-standard)
+if cut -f1 <<<"$ALL_PKGS" | sed 's|$|/package.json|' | grep -qxF -f - <<<"$ADDED"; then
   WARN+=("A workspace package was added: walk through AGENTS.md > 'Adding a workspace package'.")
 fi
 if grep -qiE '\.(tif|tiff|parquet|pmtiles|zip|gpkg|shp)$' <<<"$CHANGED"; then

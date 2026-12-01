@@ -1,0 +1,34 @@
+{
+  "name": "datafactory",
+  "version": "0.1.0",
+  "description": "流域オープンデータカタログのデータファクトリー。流域 ID の解決（watershed-api）と、KUKAN への非公開の下書きの登録（catalog-factory）の MCP、登録の進め方のスキル。流域 ID は v0（デモ）",
+  "author": {
+    "name": "Code for Japan 流域オープンデータ",
+    "url": "https://github.com/yu23ki14/ryuiki-opendata"
+  },
+  "homepage": "https://github.com/yu23ki14/ryuiki-opendata/tree/main/agent-plugins/datafactory",
+  "repository": "https://github.com/yu23ki14/ryuiki-opendata",
+  "license": "MPL-2.0",
+  "keywords": ["watershed", "open-data", "kukan", "mcp", "流域"],
+  "userConfig": {
+    "kukan_token": {
+      "type": "string",
+      "title": "KUKAN API トークン",
+      "description": "KUKAN に下書きを書き込むときに使う、あなた自身の API トークン（KUKAN の画面 → API トークン。期限を付けてください）。流域 ID を引くだけなら空のままでかまいません。",
+      "sensitive": true
+    }
+  },
+  "mcpServers": {
+    "ryuiki-watershed": {
+      "type": "http",
+      "url": "https://ryuiki-watershed-api.invalid/mcp"
+    },
+    "ryuiki-factory": {
+      "type": "http",
+      "url": "https://ryuiki-catalog-factory.invalid/mcp",
+      "headers": {
+        "Authorization": "Bearer ${user_config.kukan_token}"
+      }
+    }
+  }
+}

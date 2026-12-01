@@ -79,8 +79,9 @@ Stop and ask when: the same check fails 3 times for different reasons, the fix n
 
 - Code: MPL-2.0. Data we publish: CC BY 4.0, crediting every source used, with source URL and licence in its metadata.
 - `data/raw/<source>/<version>/` — input data. Gitignored, never committed; worktrees share it by symlink.
-- `data/<dataset>/` — data we publish. Committed, so the PR shows what changes. Large binaries go to release assets.
-- Use only openly licensed sources. New sources and licence decisions are reviewed by a human in the PR.
+- `data/<dataset>/` — data this repo builds and publishes (the watershed map). Committed, so the PR shows what changes. Large binaries go to release assets.
+- Catalog-factory output (data clipped from other sources) is **not** committed: it is uploaded to KUKAN as a private draft, and a human reviews and publishes it there (`docs/catalog-factory-plan.md`).
+- Use only openly licensed sources. New sources and licence decisions are reviewed by a human — in the PR for repo-built data, on the KUKAN draft for factory output.
 - Published IDs are permanent: never renumber or reuse them.
 - Source-specific details (where to get it, credits, caveats) live in the AGENTS.md of the package that uses it.
 

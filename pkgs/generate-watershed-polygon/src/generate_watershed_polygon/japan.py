@@ -20,7 +20,7 @@ import json
 import multiprocessing as mp
 import resource
 import time
-from concurrent.futures import ProcessPoolExecutor, as_completed
+from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, wait
 from dataclasses import asdict, dataclass, replace
 from datetime import date
 from pathlib import Path
@@ -57,6 +57,12 @@ from .raster import (
 
 #: Level-1 threshold: a mouth with at least this upstream area is a river system [km2].
 SYSTEM_MIN_KM2 = 10.0
+#: Memory estimates for scheduling (``estimate_mb``). A tile's 3×3 mosaic peaks at 5.1 GB
+#: (measured). A grown basin took 1.2–1.7 MB per km² of its area (天竜川 6.2 GB … 利根川 25.8 GB
+#: in the 2026-12-01 run), so 1.8 leaves a margin; a grown group or island starts at the 3×3.
+TILE_MB = 5500
+JOB_MIN_MB = 6000
+JOB_MB_PER_KM2 = 1.8
 #: Order of kinds within a tile's level-1 IDs.
 KIND_ORDER = {"basin": 0, "coast_group": 1, "island": 2}
 
@@ -126,8 +132,8 @@ def _mask_bounds(transform: Affine, mask: np.ndarray) -> tuple[float, float, flo
 
 @dataclass(frozen=True)
 class Job:
-    """A unit cut by the 3×3 mosaic. Growing it takes the memory of a few tiles up to ~27 GB
-    (利根川), so the parent runs jobs one at a time after the tiles (``run``)."""
+    """A unit cut by the 3×3 mosaic. Growing it takes the memory of a few tiles up to ~26 GB
+    (利根川), so the parent schedules it by its memory estimate (``estimate_mb``, ``run``)."""
 
     tile: str
     #: "basin", "closed" (a depression's own unit), "coast_group" or "island".
@@ -139,6 +145,8 @@ class Job:
     #: Seeds of the tile's other jobs of the same kind (coast groups and islands). Several may
     #: grow into one unit; only the job with the smallest seed in it builds that unit.
     siblings: tuple[tuple[float, float], ...] = ()
+    #: J-FlwDir's upstream area at a basin's mouth (0 for the other kinds), for the estimate.
+    upa_km2: float = 0.0
 
 
 def _upa_warning(lonlat, area_km2: float, expected: float, warnings: list[str]) -> None:
@@ -161,7 +169,8 @@ def _basin_unit(
     joined = [] if closed else a.joined_into(label)
     lonlat = tuple(map(float, xy(a.transform, *a.pit_cell(label))))
     if {label, *(s.pit for s in joined)} & edge:
-        return Job(tile, "closed" if closed else "basin", lonlat, a.tiles)
+        upa = float(a.pupa[label - 1])
+        return Job(tile, "closed" if closed else "basin", lonlat, a.tiles, upa_km2=upa)
     b = a.crop_basin(label, joined)
     streams = names.near(_mask_bounds(b.transform, b.mask))
     feats = basin_features(b, placeholder, streams, ctx.depth, ctx.upa_min, ctx.generated_at)
@@ -503,6 +512,80 @@ def _job(args) -> tuple[tuple[Unit | None, list[str], float], int]:
     return run_job(job, ctx), _peak_mb()
 
 
+def estimate_mb(task: str | Job) -> int:
+    """Estimated peak memory of a tile (its name) or a deferred job."""
+    if isinstance(task, str):
+        return TILE_MB
+    return max(JOB_MIN_MB, round(JOB_MB_PER_KM2 * task.upa_km2))
+
+
+def next_task(
+    estimates: list[int], running_mb: int, n_running: int, budget_mb: int, workers: int
+) -> int | None:
+    """Index of the ready task to start now, or None to wait for a running one.
+
+    The largest estimate goes first (the first of equals, so tiles keep their order), and it
+    starts once it fits the budget, or alone if it never fits. Nothing smaller jumps ahead
+    while it waits, so a giant basin is not starved by a stream of tiles.
+    """
+    if not estimates or n_running >= workers:
+        return None
+    i = max(range(len(estimates)), key=estimates.__getitem__)
+    if n_running == 0 or running_mb + estimates[i] <= budget_mb:
+        return i
+    return None
+
+
+def _schedule(ctx: Ctx, todo: list[str], workers: int, budget_mb: int) -> list[dict]:
+    """Run the tiles and their deferred jobs; a tile is finished when its last job is."""
+    ready: list[str | Job] = list(todo)
+    running: dict = {}  # future -> (task, estimate)
+    partials: dict[str, Partial] = {}
+    built: dict[str, dict[Job, tuple]] = {}
+    peak: dict[str, int] = {}
+    results: list[dict] = []
+    with _executor(workers) as pool:
+        while ready or running:
+            while (
+                i := next_task(
+                    [estimate_mb(t) for t in ready],
+                    sum(e for _, e in running.values()),
+                    len(running),
+                    budget_mb,
+                    workers,
+                )
+            ) is not None:
+                task = ready.pop(i)
+                fn = _plan if isinstance(task, str) else _job
+                running[pool.submit(fn, (task, ctx))] = (task, estimate_mb(task))
+            done, _ = wait(running, return_when=FIRST_COMPLETED)
+            for fut in done:
+                task, _ = running.pop(fut)
+                r = fut.result()
+                if isinstance(task, str):
+                    if isinstance(r, Partial):
+                        partials[task], built[task], peak[task] = r, {}, r.peak_mb
+                        ready += r.jobs
+                        print(f"{task}: {len(r.jobs)} deferred units", flush=True)
+                        continue
+                else:
+                    (res, rss), tile = r, task.tile
+                    built[tile][task] = res
+                    peak[tile] = max(peak[tile], rss)
+                    print(
+                        f"  job {task.kind} {task.seed} of {tile}: {res[2]:.0f}s rss {rss}MB"
+                        f" (estimate {estimate_mb(task)}MB)",
+                        flush=True,
+                    )
+                    p = partials[tile]
+                    if len(built[tile]) < len(p.jobs):
+                        continue
+                    r = finish_tile(ctx, p, [built[tile][j] for j in p.jobs], peak[tile])
+                results.append(r)
+                _report(len(results), len(todo), r)
+    return results
+
+
 def missing_pits(scans: dict[str, TileScan], known: dict) -> list[tuple[float, float]]:
     """Every depression pit of the country that is not resolved yet, whatever ``--tiles`` is: a
     basin grown from a target tile can reach depressions far outside it."""
@@ -531,12 +614,13 @@ def run(
     upa_min: float,
     tiles: list[str] | None,
     workers: int,
+    budget_mb: int,
 ) -> list[dict]:
     """Compute the centre tiles (all with land, or ``tiles``); returns their summaries.
 
-    Phase 1 runs ``workers`` tiles at once and builds everything the 3×3 mosaic holds. Units that
-    need a bigger mosaic (the giant basins, up to ~27 GB) are deferred as jobs; phase 2 runs them
-    one at a time, so they never overlap each other or other tiles.
+    A tile builds everything its 3×3 mosaic holds; units that need a bigger mosaic (the giant
+    basins, up to ~26 GB) come back as jobs. Tiles and jobs share up to ``workers`` processes
+    and ``budget_mb`` of estimated memory (``_schedule``).
     """
     t0 = time.time()
     available = available_tiles(raw_dir)
@@ -576,42 +660,15 @@ def run(
     todo = sorted(
         (t for t in targets if scans[t].land_cells > 0), key=lambda t: -scans[t].land_cells
     )
-    print(f"phase 1: {len(todo)} tiles with {workers} workers ...", flush=True)
-    results: list[dict] = []
-    deferred: list[Partial] = []
-    with _executor(workers) as pool:
-        for fut in as_completed([pool.submit(_plan, (t, ctx)) for t in todo]):
-            r = fut.result()
-            if isinstance(r, Partial):
-                deferred.append(r)
-            else:
-                results.append(r)
-                _report(len(results), len(todo), r)
-
-    jobs = sorted(
-        ((p, j) for p in deferred for j in p.jobs), key=lambda pj: (pj[1].tile, pj[1].seed)
-    )
-    print(
-        f"phase 2: {len(jobs)} deferred units in {len(deferred)} tiles, one at a time ...",
-        flush=True,
-    )
-    built: dict[str, list] = {p.tile: [] for p in deferred}
-    peak: dict[str, int] = {p.tile: 0 for p in deferred}
-    with _executor(1) as pool:
-        for p, j in jobs:
-            r, rss = pool.submit(_job, (j, ctx)).result()
-            built[p.tile].append(r)
-            peak[p.tile] = max(peak[p.tile], rss)
-            print(f"  job {j.kind} {j.seed} of {j.tile}: {r[2]:.0f}s rss {rss}MB", flush=True)
-    for p in sorted(deferred, key=lambda p: p.tile):
-        results.append(finish_tile(ctx, p, built[p.tile], peak[p.tile]))
-        _report(len(results), len(todo), results[-1])
+    print(f"{len(todo)} tiles, up to {workers} processes within {budget_mb} MB ...", flush=True)
+    results = _schedule(ctx, todo, workers, budget_mb)
     wall = time.time() - t0
     (out_dir / "run.json").write_text(
         json.dumps(
             {
                 "wall_seconds": round(wall),
                 "workers": workers,
+                "memory_budget_mb": budget_mb,
                 "tiles": sorted(s["tile"] for s in results),
                 "max_worker_rss_mb": max((s["peak_rss_mb"] for s in results), default=0),
             },

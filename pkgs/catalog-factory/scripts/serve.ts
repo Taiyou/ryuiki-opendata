@@ -3,10 +3,10 @@
 import http from "node:http";
 import { toNodeHandler } from "@ryuiki/watershed-api/src/node";
 import { handle } from "../src/http";
-import { loadFactory } from "../src/load";
+import { kukanConfig, loadFactory } from "../src/load";
 
 const port = Number(process.env.PORT ?? 5176);
-const factory = loadFactory();
+const factory = loadFactory(undefined, kukanConfig());
 
 http
   .createServer(toNodeHandler((request) => handle(request, factory)))

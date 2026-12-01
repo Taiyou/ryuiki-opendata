@@ -12,12 +12,15 @@ import retiredCsv from "../../../../data/watersheds/japan/retired_ids.csv";
 import watershedCsv from "../../../../data/watersheds/japan/watershed_ids.csv";
 import type { Factory } from "../factory";
 import { handle } from "../http";
-import { factoryFromData } from "../load";
+import { factoryFromData, kukanConfig } from "../load";
 import { fromVercelRewrite } from "./rewrite";
 
 let factory: Factory | undefined;
 const shared = () => {
-  factory ??= factoryFromData({ watershedCsv, retiredCsv, metadata });
+  factory ??= factoryFromData(
+    { watershedCsv, retiredCsv, metadata },
+    kukanConfig(),
+  );
   return factory;
 };
 

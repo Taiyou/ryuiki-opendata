@@ -471,6 +471,23 @@ def test_a_grown_coast_group_job_returns_its_unit_or_none(tmp_path):
     assert run_job(stray, ctx)[0] is None
 
 
+def test_jobs_of_one_tile_know_each_others_seeds(tmp_path):
+    # Like _glued_groups, plus a second one-cell group G1b in n35e139 below the river: G1 and
+    # G1b are separate pieces of the glued component, so the tile defers one job for each.
+    ctx = _glued_groups(tmp_path)
+    for kind, value in (("dir", 0), ("upa", 2.0)):
+        with rasterio.open(ctx.raw_dir / kind / f"n35e139_{kind}.tif", "r+") as dst:
+            arr = dst.read(1)
+            arr[4, 5] = value
+            dst.write(arr, 1)
+    ctx = ctx_for(ctx.raw_dir, ctx.out_dir)
+    jobs = plan_tile("n35e139", ctx).jobs
+    seeds = {j.seed for j in jobs}
+    assert seeds == {cell(2, 3, 139, 35), cell(4, 5, 139, 35)}
+    for j in jobs:
+        assert set(j.siblings) == seeds - {j.seed}
+
+
 def test_a_group_found_by_two_jobs_is_built_by_one_of_them_only(tmp_path):
     ctx = _glued_groups(tmp_path)
     p = plan_tile("n35e140", ctx)

@@ -3,7 +3,7 @@
 import csv
 import json
 import random
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
 
 import numpy as np
@@ -471,11 +471,22 @@ def test_a_grown_coast_group_job_returns_its_unit_or_none(tmp_path):
     assert run_job(stray, ctx)[0] is None
 
 
-def test_a_group_found_by_two_jobs_is_built_once(tmp_path):
+def test_a_group_found_by_two_jobs_is_built_by_one_of_them_only(tmp_path):
     ctx = _glued_groups(tmp_path)
     p = plan_tile("n35e140", ctx)
     (job,) = p.jobs
-    summary = finish_tile(ctx, p, [run_job(job, ctx), run_job(job, ctx)])
+    assert job.siblings == ()
+    # A second job of the same tile seeded inside the same group (as when a cut river splits
+    # one group into two pieces; here a point in the same cell): the job with the smaller seed
+    # builds it, the other does not.
+    other = (job.seed[0], job.seed[1] - 0.001)
+    jobs = [
+        replace(job, siblings=(other,)),
+        replace(job, seed=other, siblings=(job.seed,)),
+    ]
+    built = [run_job(j, ctx) for j in jobs]
+    assert [u is not None for u, _, _ in built] == [False, True]
+    summary = finish_tile(ctx, replace(p, jobs=jobs), built)
     assert summary["units_level1"] == {"coast_group": 1}
 
 

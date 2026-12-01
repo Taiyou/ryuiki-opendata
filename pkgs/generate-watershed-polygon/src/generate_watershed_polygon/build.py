@@ -149,20 +149,50 @@ def _mouth_cell(system: RiverSystem, upa: np.ndarray, transform: Affine, exact: 
     return snap_mouth(upa, transform, *system.mouth)
 
 
-def find_basin(
+def start_tiles(system: RiverSystem, raw_dir: Path) -> tuple[str, ...]:
+    """Where the basin starts: every tile the mouth's snap window reaches, so the mouth snaps to
+    the same river as on a full map. The mouth's own tile must exist."""
+    available = available_tiles(raw_dir)
+    mouth_tile = tile_of(*system.mouth)
+    if mouth_tile not in available:
+        raise FileNotFoundError(
+            f"J-FlwDir tiles not found (see AGENTS.md > Data and licenses): {mouth_tile}"
+            f" (mouth of {system.slug}) under {raw_dir / 'dir'}"
+        )
+    with rasterio.open(raw_dir / "dir" / f"{mouth_tile}_dir.tif") as src:
+        r = SNAP_RADIUS * src.transform.a
+    lon, lat = system.mouth
+    window = {tile_of(lon + dx, lat + dy) for dx in (-r, 0, r) for dy in (-r, 0, r)}
+    return tuple(sorted(window & available))
+
+
+def grow_basin(
     system: RiverSystem,
     raw_dir: Path,
+    tiles: tuple[str, ...],
     exact: bool = False,
     depressions: list[DepressionInfo] | None = None,
-    start: tuple[str, ...] | None = None,
-    check_upa: bool = True,
 ) -> _Basin:
-    """Start from the mouth's tile; while the basin touches the border of a loaded tile whose
-    neighbour exists, add that neighbour and recompute. Missing tiles (sea only) are skipped.
+    """The basin on ``tiles``, recomputed with more tiles while it touches the border of a
+    loaded tile whose neighbour exists. Missing tiles (sea only) are skipped.
+
+    ``exact`` and ``depressions``: as in ``_basin``.
+    """
+    available = available_tiles(raw_dir)
+    while True:
+        b = _basin(system, raw_dir, tiles, exact, depressions)
+        add = tiles_to_add(b.mask, b.transform, tiles, available)
+        if not add:
+            return b
+        tiles = tuple(sorted({*tiles, *add}))
+        del b  # free the smaller mosaic before reading the larger one
+
+
+def find_basin(system: RiverSystem, raw_dir: Path) -> _Basin:
+    """The system's basin: its mouth snapped on the starting tiles (``start_tiles``), then grown
+    (``grow_basin``).
 
     With ``system.tiles`` set, use exactly those, and touching the mosaic edge is an error.
-    ``exact`` takes the mouth as the exact cell (national systems) and starts from the mouth's
-    tile only; ``start`` replaces the starting tiles.
     """
     if system.tiles is not None:
         b = _basin(system, raw_dir, system.tiles)
@@ -175,41 +205,15 @@ def find_basin(
             )
         return b
 
-    available = available_tiles(raw_dir)
-    start_tile = tile_of(*system.mouth)
-    if start_tile not in available:
-        raise FileNotFoundError(
-            f"J-FlwDir tiles not found (see AGENTS.md > Data and licenses): {start_tile}"
-            f" (mouth of {system.slug}) under {raw_dir / 'dir'}"
-        )
-    if start is not None:
-        tiles = start
-    elif exact:
-        tiles = (start_tile,)
-    else:
-        # Every tile the snap window reaches, so the mouth snaps to the same river as on a
-        # full map.
-        with rasterio.open(raw_dir / "dir" / f"{start_tile}_dir.tif") as src:
-            r = SNAP_RADIUS * src.transform.a
-        lon, lat = system.mouth
-        window = {tile_of(lon + dx, lat + dy) for dx in (-r, 0, r) for dy in (-r, 0, r)}
-        tiles = tuple(sorted(window & available))
-    while True:
-        b = _basin(system, raw_dir, tiles, exact, depressions)
-        add = tiles_to_add(b.mask, b.transform, tiles, available)
-        if not add:
-            break
-        tiles = tuple(sorted({*tiles, *add}))
-        del b  # free the smaller mosaic before reading the larger one
-
+    b = grow_basin(system, raw_dir, start_tiles(system, raw_dir))
     # A tile missing from data/raw is taken as sea. If one was simply not downloaded, the basin
     # comes out cut short: J-FlwDir's own upstream area at the mouth gives that away.
-    mr, mc = _mouth_cell(system, b.upa, b.transform, exact)
+    mr, mc = _mouth_cell(system, b.upa, b.transform, False)
     expected = float(b.upa[mr, mc])
     got = float(cell_area_km2(b.mask.shape, b.transform)[b.labels == b.main_label].sum())
-    if check_upa and got < expected * (1 - UPA_TOLERANCE):
+    if got < expected * (1 - UPA_TOLERANCE):
         raise ValueError(
-            f"{system.slug}: basin {got:.1f} km2 on tiles {tiles} is smaller than the upstream"
+            f"{system.slug}: basin {got:.1f} km2 on tiles {b.tiles} is smaller than the upstream"
             f" area at the mouth ({expected:.1f} km2); a J-FlwDir tile is probably missing"
         )
     return b

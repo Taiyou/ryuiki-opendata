@@ -21,7 +21,7 @@ import multiprocessing as mp
 import resource
 import time
 from concurrent.futures import ProcessPoolExecutor, as_completed
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import date
 from pathlib import Path
 
@@ -38,7 +38,7 @@ from .build import (
     LICENSE,
     SOURCE_URL,
     basin_features,
-    find_basin,
+    grow_basin,
     mask_geometry,
     unit_properties,
 )
@@ -142,6 +142,9 @@ class Job:
     seed: tuple[float, float]
     #: Mosaic to start growing from.
     start: tuple[str, ...]
+    #: Seeds of the tile's other jobs of the same kind (coast groups and islands). Several may
+    #: grow into one unit; only the job with the smallest seed in it builds that unit.
+    siblings: tuple[tuple[float, float], ...] = ()
 
 
 def _upa_warning(lonlat, area_km2: float, expected: float, warnings: list[str]) -> None:
@@ -173,10 +176,7 @@ def _basin_unit(
 
 
 def _grown_basin(ctx: Ctx, job: Job, warnings: list[str]) -> Unit:
-    b = find_basin(
-        _probe(job.seed), ctx.raw_dir, exact=True, depressions=ctx.deps, start=job.start,
-        check_upa=False,
-    )  # fmt: skip
+    b = grow_basin(_probe(job.seed), ctx.raw_dir, job.start, exact=True, depressions=ctx.deps)
     streams = Names(ctx.ksj_dir, None).near(_mask_bounds(b.transform, b.mask))
     feats = basin_features(b, "~0~", None, streams, ctx.depth, ctx.upa_min, ctx.generated_at)
     r, c = rowcol(b.transform, *job.seed)
@@ -193,9 +193,16 @@ def run_job(job: Job, ctx: Ctx) -> tuple[Unit | None, list[str], float]:
     a, cc, cid, item = _grow_cc(ctx, job.kind, job.seed, job.start)
     if tile_of(*xy(a.transform, *item.ref)) != job.tile:
         return None, warnings, time.time() - t0  # a bigger group whose reference is elsewhere
+    if any(s < job.seed and _inside(a, cc, cid, s) for s in job.siblings):
+        return None, warnings, time.time() - t0  # built by the sibling job with that seed
     unit = _cc_unit(a, cc, cid, item.slc, item.ref, job.kind, "~0~", ctx.generated_at)
     unit.grown = True
     return unit, warnings, time.time() - t0
+
+
+def _inside(a: Analysis, cc: np.ndarray, cid: int, lonlat: tuple[float, float]) -> bool:
+    r, c = rowcol(a.transform, *lonlat)
+    return 0 <= r < cc.shape[0] and 0 <= c < cc.shape[1] and int(cc[r, c]) == cid
 
 
 def _cc_unit(
@@ -258,14 +265,18 @@ def _connected_units(
     if kind == "coast_group":
         # The reference cell of an incomplete component may be in another tile although the
         # cut mosaic only glued two real groups together: defer one job per piece with a pit
-        # here. A grown job whose group has its reference elsewhere returns None, and the
-        # same group found twice is built once (``finish_tile``).
+        # here. A grown job whose group has its reference elsewhere returns None.
         have = {job.seed for job in out if isinstance(job, Job)}
         for r, c in a.split_seeds(mask, cc, items, tile):
             seed = tuple(map(float, xy(a.transform, r, c)))
             if seed not in have:
                 out.append(Job(tile, kind, seed, a.tiles))
-    return out
+    # Jobs that grow into the same unit: each knows the others, so only one builds it.
+    seeds = tuple(sorted(job.seed for job in out if isinstance(job, Job)))
+    return [
+        replace(u, siblings=tuple(s for s in seeds if s != u.seed)) if isinstance(u, Job) else u
+        for u in out
+    ]
 
 
 # -- IDs --------------------------------------------------------------------------------
@@ -359,24 +370,11 @@ def _peak_mb() -> int:
     return round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024)
 
 
-def _once(units: list[Unit]) -> list[Unit]:
-    """Drop a coast group or island found by more than one job (same reference cell)."""
-    seen: set[tuple] = set()
-    out = []
-    for u in units:
-        key = (u.kind, u.props["outlet_lon"], u.props["outlet_lat"])
-        if u.kind != "basin" and key in seen:
-            continue
-        seen.add(key)
-        out.append(u)
-    return out
-
-
 def finish_tile(
     ctx: Ctx, p: Partial, built: list[tuple[Unit | None, list[str], float]], job_peak_mb: int = 0
 ) -> dict:
     """Add the units of the deferred jobs, give IDs and write the tile's files."""
-    units = _once(p.units + [u for u, _, _ in built if u is not None])
+    units = p.units + [u for u, _, _ in built if u is not None]
     warnings = p.warnings + [w for _, ws, _ in built for w in ws]
     seconds = p.seconds + sum(t for _, _, t in built)
     summary = _write_tile(

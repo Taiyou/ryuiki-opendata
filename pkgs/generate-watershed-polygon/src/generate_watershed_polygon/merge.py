@@ -7,10 +7,22 @@ always uses every tile found, and the committed table is the same as after a ful
 
 import csv
 import json
+from collections.abc import Iterator
 from pathlib import Path
 
-from .build import CREDIT, FIELDS, ID_STATUS, LICENSE, SOURCE_URL
+from shapely.geometry import shape
+
+from .build import CREDIT, ID_STATUS, LICENSE, OUTPUT_FIELDS, SOURCE_URL
 from .class_a import match_class_a, read_notes, read_rows, write_validation
+from .codes import (
+    ID_MAP,
+    PROVISIONAL,
+    Item,
+    apply_codes,
+    issue_ids,
+    read_ledger,
+    write_retired,
+)
 from .depressions import pit_key
 from .raster import SOURCE_VERSION
 
@@ -18,6 +30,8 @@ from .raster import SOURCE_VERSION
 AREA_TOLERANCE = 0.005
 #: Published areas in class_a_validation.csv (per-row URL in its published_area_source column).
 PUBLISHED_AREA_CREDIT = "国土交通省「日本の川」の流域面積"
+#: File name stem of a tile's results (``n35e139.csv|json|geojson``).
+TILE_STEM = "n[0-9][0-9]e[0-9][0-9][0-9]"
 
 
 def check_consistent(rows: list[dict], summaries: list[dict], area_diff: float | None) -> None:
@@ -42,7 +56,7 @@ def check_consistent(rows: list[dict], summaries: list[dict], area_diff: float |
 def read_tiles(local_dir: Path) -> tuple[list[dict], list[dict]]:
     """(unit rows of all tiles sorted by ID, per-tile summaries sorted by tile)."""
     rows, summaries = [], []
-    for csv_path in sorted(local_dir.glob("n[0-9][0-9]e[0-9][0-9][0-9].csv")):
+    for csv_path in sorted(local_dir.glob(f"{TILE_STEM}.csv")):
         with csv_path.open(newline="", encoding="utf-8") as f:
             rows += list(csv.DictReader(f))
         summaries.append(json.loads(csv_path.with_suffix(".json").read_text()))
@@ -113,8 +127,99 @@ def summarize(rows: list[dict], summaries: list[dict], deps: list[dict]) -> dict
     }
 
 
-def merge(local_dir: Path, out_dir: Path, class_a_csv: Path, notes_csv: Path) -> dict:
-    """Write watershed_ids.csv, metadata.json and class_a_validation.csv into ``out_dir``."""
+def pfaf_of(key: str) -> str:
+    """Pfafstetter code of a sub-unit's tile key (japan.assign_ids): ``n35e139-002-25`` → ``25``."""
+    parts = key.split("-")
+    if len(parts) != 3 or not parts[2].isdigit():
+        raise ValueError(f"not a sub-unit tile key: {key}")
+    return parts[2]
+
+
+def level1_polygons(local_dir: Path) -> Iterator[tuple[str, object]]:
+    """(tile key, shapely geometry) of every level-1 basin, one tile file at a time."""
+    for path in sorted(local_dir.glob(f"{TILE_STEM}.geojson")):
+        for f in json.loads(path.read_text())["features"]:
+            p = f["properties"]
+            if p["level"] == 1 and p["kind"] == "basin":
+                yield p["watershed_id"], shape(f["geometry"])
+
+
+def system_names(
+    rows: list[dict], codes: dict[str, str], systems: dict[str, str | None], lookup, official
+) -> dict[str, str]:
+    """Level-1 tile key → the 水系's name, for the unit that took its 水系 number bare (not a
+    ``.1`` branch, which keeps its own main stem's name, e.g. 江戸川 in 利根川).
+
+    ``official`` maps a 水系 number to the published name of a 一級水系 (class A matching);
+    other 水系 take the name of their main river in W05 (``lookup.system_name``).
+    """
+    out = {}
+    for r in rows:
+        key = r["watershed_id"]
+        system = systems.get(key)
+        if r["level"] != "1" or not system or codes[key] != system:
+            continue
+        name = official.get(system) or lookup.system_name(system)
+        if name:
+            out[key] = name
+    return out
+
+
+def official_names(validation: list[dict]) -> dict[str, str]:
+    """水系 number → published name, from class A rows matched to a unit holding the number bare."""
+    return {
+        m["watershed_id"]: m["name"]
+        for m in validation
+        # 一級 numbers only (8R0Rnn): a class A system matched to a unit coded otherwise keeps
+        # that unit's own name.
+        if len(m["watershed_id"]) == 6
+        and m["watershed_id"].isdigit()
+        and m["watershed_id"][0] == "8"
+    }
+
+
+def items_of(rows: list[dict], systems: dict[str, str | None], lookup) -> list[Item]:
+    """Coding input for the tile rows (``systems``: level-1 basin key → 水系 number)."""
+    items = []
+    for r in rows:
+        key, level = r["watershed_id"], int(r["level"])
+        lon, lat = float(r["outlet_lon"]), float(r["outlet_lat"])
+        top = level == 1
+        items.append(
+            Item(
+                key=key,
+                parent_key=r["parent_id"] or None,
+                level=level,
+                kind=r["kind"],
+                area_km2=float(r["area_km2"]),
+                lon=lon,
+                lat=lat,
+                pfaf="" if top else pfaf_of(key),
+                system=systems.get(key) if top else None,
+                pref=lookup.prefecture_of(lon, lat) if top else None,
+            )
+        )
+    return items
+
+
+def check_ledger_run(out_dir: Path, tiles: list[str]) -> None:
+    """Once codes are issued, a merge must neither turn them provisional again (the next merge
+    would ignore the ledger and renumber) nor miss tiles of the previous merge (their codes
+    would be retired for good)."""
+    if ID_STATUS == PROVISIONAL:
+        raise ValueError("watershed_ids.csv holds issued codes but build.ID_STATUS is provisional")
+    previous = json.loads((out_dir / "metadata.json").read_text())["tiles_processed"]
+    missing = sorted(set(previous) - set(tiles))
+    if missing:
+        raise ValueError(f"tiles of the previous merge are missing: {missing}")
+
+
+def merge(local_dir: Path, out_dir: Path, class_a_csv: Path, notes_csv: Path, lookup) -> dict:
+    """Write watershed_ids.csv, retired_ids.csv, metadata.json and class_a_validation.csv into
+    ``out_dir``, and the tile key → code map into ``local_dir``.
+
+    ``lookup`` gives 水系 numbers and prefectures (codes.SystemLookup).
+    """
     rows, summaries = read_tiles(local_dir)
     if not rows:
         raise FileNotFoundError(f"no tile results under {local_dir}")
@@ -130,10 +235,44 @@ def merge(local_dir: Path, out_dir: Path, class_a_csv: Path, notes_csv: Path) ->
         **summarize(rows, summaries, deps),
     }
     check_consistent(rows, summaries, meta["area"]["diff_ratio"])
+
+    ledger, retired = read_ledger(out_dir)
+    if ledger:
+        check_ledger_run(out_dir, meta["tiles_processed"])
+    systems = {key: lookup.system_of(poly) for key, poly in level1_polygons(local_dir)}
+    top = {r["watershed_id"] for r in rows if r["level"] == "1"}
+    codes, gone = issue_ids(items_of(rows, systems, lookup), ledger, retired)
+
+    def id_map_of(names: dict[str, str]) -> dict[str, list]:
+        return {
+            (k := r["watershed_id"]): [
+                codes[k],
+                r["area_km2"],
+                "" if k in top else pfaf_of(k),
+                names.get(k),
+            ]
+            for r in rows
+        }
+
+    # Class A names need the matching, which needs the codes: match once with the tiles' names.
+    official: dict[str, str] = {}
+    if class_a_csv.exists():
+        plain = id_map_of({})
+        coded = [apply_codes(r, plain) for r in rows if r["level"] == "1"]
+        official = official_names(match_class_a(read_rows(class_a_csv), coded))
+    id_map = id_map_of(system_names(rows, codes, systems, lookup, official))
+    rows = sorted((apply_codes(r, id_map) for r in rows), key=lambda r: r["watershed_id"])
+    for d in meta["closed_depressions"]:
+        d["watershed_id"] = codes.get(d["watershed_id"])
+    meta["counts"]["level1_with_system_number"] = sum(1 for k in top if systems.get(k))
+    meta["counts"]["level1_named_after_system"] = sum(1 for k in top if id_map[k][3] is not None)
+    meta["counts"]["retired"] = len(retired) + len(gone)
     out_dir.mkdir(parents=True, exist_ok=True)
+    (local_dir / ID_MAP).write_text(json.dumps(id_map, indent=0) + "\n")
+    write_retired(out_dir / "retired_ids.csv", retired, gone, rows[0]["generated_at"])
 
     with (out_dir / "watershed_ids.csv").open("w", newline="", encoding="utf-8") as f:
-        w = csv.DictWriter(f, fieldnames=FIELDS)
+        w = csv.DictWriter(f, fieldnames=OUTPUT_FIELDS)
         w.writeheader()
         w.writerows(rows)
 

@@ -12,7 +12,7 @@ import shapely
 from pmtiles.reader import MmapSource, Reader
 from pmtiles.tile import TileType
 
-from generate_watershed_polygon.build import CREDIT, FIELDS, LICENSE, SOURCE_URL
+from generate_watershed_polygon.build import CREDIT, LICENSE, OUTPUT_FIELDS, SOURCE_URL
 from generate_watershed_polygon.distribution import (
     LAYER,
     LEVEL_MINZOOM,
@@ -43,6 +43,17 @@ def unit(uid, parent, level, box, name="相模川", kind="basin", area=100.0):
     return {"type": "Feature", "geometry": geom, "properties": props}
 
 
+#: Tile key → [issued code, area_km2, pfafstetter, level-1 name], as merge.py writes it to
+#: id_map.json.
+CODES = {
+    "n35e139-001": ["830307", "1600.0", "", "相模川"],
+    "n35e139-001-1": ["830307-1", "800.0", "1", None],
+    "n35e139-001-2": ["830307-2", "800.0", "2", None],
+    "n34e139-001": ["1470001", "100.0", "", None],
+    "x-001": ["1470002", "100.0", "", None],
+}
+
+
 def write_tile(path, features):
     path.write_text(json.dumps({"type": "FeatureCollection", "metadata": {}, "features": features}))
 
@@ -65,18 +76,21 @@ def local(tmp_path):
         [unit("n34e139-001", None, 1, (139.5, 34.5, 139.6, 34.6), name="", kind="island")],
     )
     (d / "n35e139.csv").write_text("not read\n")
+    (d / "id_map.json").write_text(json.dumps(CODES))
     return d
 
 
 def test_geoparquet_has_every_unit_and_attribute(local, tmp_path):
     out = tmp_path / "dist/watersheds.parquet"
-    stats = write_geoparquet(sorted(local.glob("*.geojson")), out)
+    stats = write_geoparquet(sorted(local.glob("*.geojson")), out, CODES)
     assert stats["units"] == 4
     assert stats["levels"] == {1: 2, 2: 2}
     assert stats["level1_area_km2"] == 1700.0
 
     table = pq.read_table(out)
-    assert table.column_names == [*FIELDS, "geometry", "bbox"]
+    assert table.column_names == [*OUTPUT_FIELDS, "geometry", "bbox"]
+    rows = {r["watershed_id"]: r for r in table.select(OUTPUT_FIELDS).to_pylist()}
+    assert rows["830307-2"]["pfafstetter"] == "2" and rows["1470001"]["pfafstetter"] == ""
     assert table.num_rows == 4
     meta = pq.read_metadata(out).metadata
     assert meta[b"credit"].decode() == CREDIT
@@ -93,30 +107,39 @@ def test_geoparquet_has_every_unit_and_attribute(local, tmp_path):
     assert col["bbox"] == [139.0, 34.5, 139.6, 35.4]
 
     rows = {r["watershed_id"]: r for r in table.to_pylist()}
-    assert rows["n35e139-001"]["parent_id"] is None
-    assert rows["n35e139-001-2"]["level"] == 2
-    geom = shapely.from_wkb(rows["n34e139-001"]["geometry"])
+    assert sorted(rows) == ["1470001", "830307", "830307-1", "830307-2"]
+    assert rows["830307"]["parent_id"] is None
+    assert rows["830307-2"]["level"] == 2
+    assert rows["830307-2"]["parent_id"] == "830307"
+    geom = shapely.from_wkb(rows["1470001"]["geometry"])
     assert geom.equals(shapely.box(139.5, 34.5, 139.6, 34.6))
-    assert rows["n34e139-001"]["bbox"] == {"xmin": 139.5, "ymin": 34.5, "xmax": 139.6, "ymax": 34.6}
+    assert rows["1470001"]["bbox"] == {"xmin": 139.5, "ymin": 34.5, "xmax": 139.6, "ymax": 34.6}
 
 
 def test_geoparquet_refuses_duplicates_and_wrong_fields(local, tmp_path):
-    write_tile(local / "n36e139.geojson", [unit("n35e139-001", None, 1, (139, 36, 139.1, 36.1))])
+    write_tile(
+        local / "n36e139.geojson",
+        [unit("n35e139-001", None, 1, (139, 36, 139.1, 36.1), area=1600.0)],
+    )
     with pytest.raises(ValueError, match="duplicate watershed_id"):
-        write_geoparquet(sorted(local.glob("*.geojson")), tmp_path / "a.parquet")
+        write_geoparquet(sorted(local.glob("*.geojson")), tmp_path / "a.parquet", CODES)
 
     bad = unit("x-001", None, 1, (139, 36, 139.1, 36.1))
     del bad["properties"]["id_status"]
     write_tile(local / "n36e139.geojson", [bad])
     with pytest.raises(ValueError, match="attributes"):
-        write_geoparquet(sorted(local.glob("*.geojson")), tmp_path / "b.parquet")
+        write_geoparquet(sorted(local.glob("*.geojson")), tmp_path / "b.parquet", CODES)
 
     with pytest.raises(ValueError, match="no tile GeoJSON"):
-        write_geoparquet([], tmp_path / "c.parquet")
+        write_geoparquet([], tmp_path / "c.parquet", CODES)
 
     write_tile(local / "n36e139.geojson", [])
     with pytest.raises(ValueError, match="no features"):
-        write_geoparquet([local / "n36e139.geojson"], tmp_path / "d.parquet")
+        write_geoparquet([local / "n36e139.geojson"], tmp_path / "d.parquet", CODES)
+
+    write_tile(local / "n36e139.geojson", [unit("n36e139-001", None, 1, (139, 36, 139.1, 36.1))])
+    with pytest.raises(ValueError, match="no issued code"):
+        write_geoparquet([local / "n36e139.geojson"], tmp_path / "e.parquet", CODES)
 
 
 def test_encode_tile_repairs_invalid_geometry():
@@ -189,13 +212,13 @@ def test_pmtiles_levels_by_zoom(local, tmp_path):
         z = LEVEL_MINZOOM[2]
         mid = _decode(reader, z, *_tile_at(z, 139.1, 35.2))
         props = [f["properties"] for f in mid[LAYER]["features"]]
-        assert {p["watershed_id"] for p in props} >= {"n35e139-001", "n35e139-001-1"}
+        assert {p["watershed_id"] for p in props} >= {"830307", "830307-1"}
 
         # The island has no name: the key is left out (MVT has no null).
         high = _decode(reader, 12, *_tile_at(12, 139.55, 34.55))
         (island,) = high[LAYER]["features"]
         assert island["properties"] == {
-            "watershed_id": "n34e139-001",
+            "watershed_id": "1470001",
             "level": 1,
             "kind": "island",
             "area_km2": 100.0,

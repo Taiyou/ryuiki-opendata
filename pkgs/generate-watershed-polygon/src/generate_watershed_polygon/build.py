@@ -34,6 +34,14 @@ FIELDS = [
     "generated_at",
     "id_status",
 ]
+#: Attributes the merge adds to every unit (docs/watershed-map-plan.md「流域コード」). They carry
+#: meaning a code must not be parsed for, and may change between versions while the code stays:
+#: the unit's Pfafstetter code (level ≥ 2; empty for level 1). No W05 水系 number column
+#: (user decision, 2026-12-01).
+CODE_FIELDS = ["pfafstetter"]
+#: Attributes of the merged table and the distribution files: FIELDS (per-tile results) with
+#: CODE_FIELDS after ``kind``.
+OUTPUT_FIELDS = [*FIELDS[:5], *CODE_FIELDS, *FIELDS[5:]]
 
 
 def outlet_cell(unit: np.ndarray, main: np.ndarray, upa: np.ndarray) -> tuple[int, int]:

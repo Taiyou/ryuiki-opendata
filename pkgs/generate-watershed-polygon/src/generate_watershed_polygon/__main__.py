@@ -50,6 +50,7 @@ def main() -> None:
 
 
 def run_japan(args: argparse.Namespace) -> None:
+    from .codes import SystemLookup
     from .japan import run
     from .merge import merge
 
@@ -60,7 +61,13 @@ def run_japan(args: argparse.Namespace) -> None:
             round(args.memory_gb * 1024),
         )  # fmt: skip
     out = args.out / "japan"
-    meta = merge(args.local, out, SRC_DIR / "class_a_systems.csv", SRC_DIR / "class_a_notes.csv")
+    meta = merge(
+        args.local,
+        out,
+        SRC_DIR / "class_a_systems.csv",
+        SRC_DIR / "class_a_notes.csv",
+        SystemLookup(args.ksj),
+    )
     print(f"wrote {out}: {meta['counts']} area {meta['area']}")
 
 

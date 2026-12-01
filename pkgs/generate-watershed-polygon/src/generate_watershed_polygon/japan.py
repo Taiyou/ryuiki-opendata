@@ -42,6 +42,7 @@ from .build import (
     mask_geometry,
     unit_properties,
 )
+from .codes import unit_order
 from .components import TileScan, scan_tile, system_flags
 from .depressions import DepressionInfo, overflow, pit_key
 from .names import StreamIndex, load_streams, w05_all_paths
@@ -65,8 +66,6 @@ SYSTEM_MIN_KM2 = 10.0
 TILE_MB = 5500
 JOB_MIN_MB = 6000
 JOB_MB_PER_KM2 = 1.8
-#: Order of kinds within a tile's level-1 IDs.
-KIND_ORDER = {"basin": 0, "coast_group": 1, "island": 2}
 
 
 @dataclass(frozen=True)
@@ -294,7 +293,7 @@ def assign_ids(tile: str, units: list[Unit]) -> list[Unit]:
 
     def key(u: Unit):
         p = u.props
-        return KIND_ORDER[u.kind], -p["area_km2"], -p["outlet_lat"], p["outlet_lon"]
+        return unit_order(u.kind, p["area_km2"], p["outlet_lat"], p["outlet_lon"])
 
     ordered = sorted(units, key=key)
     width = max(3, len(str(len(ordered))))

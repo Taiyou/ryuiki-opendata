@@ -3,8 +3,8 @@
 Both are made from the per-tile GeoJSON in ``out/japan/`` (``japan.process_tile``):
 
 - GeoParquet 1.1 (WKB, lon/lat = OGC:CRS84, the default when ``crs`` is omitted): every unit of
-  every level with all attributes (``FIELDS``), one row group per tile file, so the GeoJSON is
-  read one tile at a time. A ``bbox`` covering column allows spatial filtering.
+  every level with all attributes (``OUTPUT_FIELDS``), one row group per tile file, so the GeoJSON
+  is read one tile at a time. A ``bbox`` covering column allows spatial filtering.
 - PMTiles v3 of Mapbox Vector Tiles (gzip): one layer ``watersheds`` with all levels; a level
   appears from ``LEVEL_MINZOOM`` on, so level 1 alone is drawn at low zoom.
 
@@ -27,7 +27,8 @@ import shapely
 from pmtiles.tile import Compression, TileType, zxy_to_tileid
 from pmtiles.writer import Writer
 
-from .build import CREDIT, FIELDS, ID_STATUS, LICENSE, SOURCE_URL
+from .build import CREDIT, FIELDS, ID_STATUS, LICENSE, OUTPUT_FIELDS, SOURCE_URL
+from .codes import ID_MAP, apply_codes
 from .raster import SOURCE_VERSION
 
 GEOPARQUET_VERSION = "1.1.0"
@@ -41,7 +42,7 @@ EXTENT = 4096
 BUFFER = 64
 #: Simplification tolerance in tile units (4 units = 0.5 px on a 512 px tile).
 SIMPLIFY_UNITS = 4.0
-#: Attributes kept in the tiles; the GeoParquet has all of FIELDS.
+#: Attributes kept in the tiles; the GeoParquet has all of OUTPUT_FIELDS.
 TILE_FIELDS = ["watershed_id", "parent_id", "level", "name", "kind", "area_km2"]
 #: Half the Web Mercator world width [m].
 ORIGIN_SHIFT = 20037508.342789244
@@ -54,6 +55,7 @@ SCHEMA = pa.schema(
         ("level", pa.int32()),
         ("name", pa.string()),
         ("kind", pa.string()),
+        ("pfafstetter", pa.string()),
         ("area_km2", pa.float64()),
         ("outlet_lon", pa.float64()),
         ("outlet_lat", pa.float64()),
@@ -67,7 +69,7 @@ SCHEMA = pa.schema(
         ),
     ]
 )
-assert SCHEMA.names[: len(FIELDS)] == FIELDS
+assert SCHEMA.names[: len(OUTPUT_FIELDS)] == OUTPUT_FIELDS
 
 
 def tile_paths(local: Path) -> list[Path]:
@@ -102,17 +104,19 @@ def geo_metadata(bbox: list[float], geometry_types: Iterable[str]) -> dict:
     }
 
 
-def _table(features: list[dict], source: Path) -> pa.Table:
-    cols: dict[str, list] = {f: [] for f in FIELDS}
+def _table(features: list[dict], source: Path, codes: dict[str, list]) -> pa.Table:
+    """Table of one tile's features, with the tile keys replaced by the issued codes."""
+    cols: dict[str, list] = {f: [] for f in OUTPUT_FIELDS}
     for feat in features:
         props = feat["properties"]
         if list(props) != FIELDS:
             raise ValueError(f"{source}: attributes {list(props)} are not {FIELDS}")
-        for f in FIELDS:
+        props = apply_codes(props, codes, source)
+        for f in OUTPUT_FIELDS:
             cols[f].append(props[f])
     geoms = shapely.from_geojson([json.dumps(f["geometry"]) for f in features])
     bounds = shapely.bounds(geoms)
-    data = {f: pa.array(cols[f], type=SCHEMA.field(f).type) for f in FIELDS}
+    data = {f: pa.array(cols[f], type=SCHEMA.field(f).type) for f in OUTPUT_FIELDS}
     data["geometry"] = pa.array(shapely.to_wkb(geoms), type=pa.binary())
     data["bbox"] = pa.StructArray.from_arrays(
         [pa.array(bounds[:, i]) for i in range(4)], names=["xmin", "ymin", "xmax", "ymax"]
@@ -120,8 +124,9 @@ def _table(features: list[dict], source: Path) -> pa.Table:
     return pa.table(data, schema=SCHEMA)
 
 
-def write_geoparquet(sources: list[Path], out: Path) -> dict:
-    """Stream the tile GeoJSONs into one GeoParquet; return counts and the level-1 area."""
+def write_geoparquet(sources: list[Path], out: Path, codes: dict[str, list]) -> dict:
+    """Stream the tile GeoJSONs into one GeoParquet with the issued codes (codes.ID_MAP);
+    return counts and the level-1 area."""
     if not sources:
         raise ValueError("no tile GeoJSON to package")
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -136,7 +141,7 @@ def write_geoparquet(sources: list[Path], out: Path) -> dict:
             features = json.loads(path.read_text())["features"]
             if not features:
                 continue
-            table = _table(features, path)
+            table = _table(features, path, codes)
             for uid in table["watershed_id"].to_pylist():
                 if uid in ids:
                     raise ValueError(f"duplicate watershed_id {uid} ({path})")
@@ -349,7 +354,10 @@ def pmtiles_metadata(min_zoom: int, max_zoom: int) -> dict:
 def package(local: Path, dist: Path, log=print) -> dict:
     """``local/<tile>.geojson`` → ``dist/watersheds.parquet`` + ``dist/watersheds.pmtiles``."""
     parquet = dist / "watersheds.parquet"
-    stats = write_geoparquet(tile_paths(local), parquet)
+    id_map = local / ID_MAP
+    if not id_map.exists():
+        raise FileNotFoundError(f"{id_map} not found: run build:japan (or --merge-only) first")
+    stats = write_geoparquet(tile_paths(local), parquet, json.loads(id_map.read_text()))
     log(f"wrote {parquet}: {stats}")
     pmtiles = dist / "watersheds.pmtiles"
     stats |= write_pmtiles(parquet, pmtiles, log=log)

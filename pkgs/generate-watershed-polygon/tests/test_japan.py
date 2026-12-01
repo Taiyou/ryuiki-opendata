@@ -12,6 +12,8 @@ import rasterio
 from affine import Affine
 from rasterio.transform import from_origin
 
+from generate_watershed_polygon import codes as codes_module
+from generate_watershed_polygon import merge as merge_module
 from generate_watershed_polygon.build import FIELDS
 from generate_watershed_polygon.class_a import match_class_a
 from generate_watershed_polygon.components import scan_tile, system_flags
@@ -30,7 +32,7 @@ from generate_watershed_polygon.japan import (
     run,
     run_job,
 )
-from generate_watershed_polygon.merge import merge
+from generate_watershed_polygon.merge import ID_MAP, merge
 from generate_watershed_polygon.raster import cell_area_km2
 
 N = 8
@@ -306,7 +308,20 @@ def test_class_a_matching_skips_small_streams_next_to_the_mouth():
     assert rows[1]["watershed_id"] == "a"
 
 
-def test_merge_combines_tiles_and_a_rerun_replaces_only_its_tile(single, tmp_path):
+class FakeLookup:
+    """Every basin with a polygon lies on 830307's streams, every outlet in prefecture 14."""
+
+    def system_of(self, polygon):
+        return "830307"
+
+    def prefecture_of(self, lon, lat):
+        return "14"
+
+    def system_name(self, system):
+        return "W05の本川名"
+
+
+def test_merge_combines_tiles_and_a_rerun_replaces_only_its_tile(single, tmp_path, monkeypatch):
     ctx, _ = single
     local = ctx.out_dir
     (local / "depressions.json").write_text(json.dumps([asdict(d) for d in ctx.deps]))
@@ -332,25 +347,67 @@ def test_merge_combines_tiles_and_a_rerun_replaces_only_its_tile(single, tmp_pat
     notes = tmp_path / "notes.csv"
     notes.write_text("code,cause,note,extra_mouths\n9,unknown,面積が違う理由,\n")
     out = tmp_path / "committed"
-    meta = merge(local, out, systems, notes)
+    meta = merge(local, out, systems, notes, FakeLookup())
     with (out / "watershed_ids.csv").open() as f:
         ids = [r["watershed_id"] for r in csv.DictReader(f)]
-    assert ids == sorted(ids) and len(ids) == 2 * len(
-        set(i.replace("n35e138", "n35e139") for i in ids)
-    )
+    codes = json.loads((local / ID_MAP).read_text())
+    # Every tile key of both tiles got its own code; no tile key is left in the table.
+    assert ids == sorted(ids) == sorted(c for c, *_ in codes.values()) and len(set(ids)) == len(ids)
+    assert len(ids) == 2 * len(moved) and not any(i.startswith("n35") for i in ids)
+    # n35e139 has polygons, so its basins carry the 水系 number (the largest bare, the rest
+    # branches); n35e138 has no GeoJSON here, so its basins get 7-digit codes.
+    assert sorted(c for c in ids if c.split(".")[0] == "830307") == ["830307", "830307.1"]
+    # Meaning lives in attributes: the Pfafstetter code on sub-units (no W05 水系 column). The
+    # unit holding the number bare is named after the 水系 (class A here, so the published name
+    # wins over W05's); a branch keeps its own name.
+    with (out / "watershed_ids.csv").open() as f:
+        table = {r["watershed_id"]: r for r in csv.DictReader(f)}
+    assert "river_system_code" not in next(iter(table.values()))
+    assert all(r["pfafstetter"] == i.split("-")[1] for i, r in table.items() if "-" in i)
+    assert table["830307"]["name"] == "テスト川"
+    assert table["830307.1"]["name"] not in ("テスト川", "W05の本川名")
+    assert meta["counts"]["level1_named_after_system"] == 1
+    assert (out / "retired_ids.csv").read_text().startswith("watershed_id,")
     assert meta["tiles_processed"] == ["n35e138", "n35e139"]
     assert meta["counts"]["level1_by_kind"] == {"basin": 4, "coast_group": 2, "island": 4}
     assert meta["area"]["diff_ratio"] == pytest.approx(0, abs=1e-4)
     assert len(meta["closed_depressions"]) == 1  # one table entry, listed once
     with (out / "class_a_validation.csv").open() as f:
         (row,) = csv.DictReader(f)
-    assert row["watershed_id"].startswith("n35e13") and row["note"] == "面積が違う理由"
-    # Re-running one tile leaves the other's rows alone.
+    assert row["watershed_id"] in ids and row["note"] == "面積が違う理由"
+    assert meta["closed_depressions"][0]["watershed_id"] in ids
+    # Re-running one tile leaves the other's rows alone, and the codes are reproducible.
     process_tile("n35e139", ctx)
-    merge(local, out, systems, notes)
+    merge(local, out, systems, notes, FakeLookup())
     with (out / "watershed_ids.csv").open() as f:
         again = [r["watershed_id"] for r in csv.DictReader(f)]
     assert again == ids
+
+    # Issuing: with build.ID_STATUS changed, the table becomes the ledger.
+    for module in (merge_module, codes_module):
+        monkeypatch.setattr(module, "ID_STATUS", "issued")
+    merge(local, out, systems, notes, FakeLookup())
+    old_retired = "1450099,,1,basin,1.0,139.0,35.0,2026-01-01\n"
+    with (out / "retired_ids.csv").open("a") as f:
+        f.write(old_retired)
+    merge(local, out, systems, notes, FakeLookup())
+    with (out / "watershed_ids.csv").open() as f:
+        issued = list(csv.DictReader(f))
+    assert [r["watershed_id"] for r in issued] == ids and {r["id_status"] for r in issued} == {
+        "issued"
+    }
+    # Earlier retired rows are kept, and their numbers stay taken.
+    assert (out / "retired_ids.csv").read_text().endswith(old_retired)
+    # A merge missing a tile of the previous merge would retire its codes: refused.
+    (local / "n35e138.csv").rename(local / "n35e138.csv.bak")
+    with pytest.raises(ValueError, match="missing"):
+        merge(local, out, systems, notes, FakeLookup())
+    (local / "n35e138.csv.bak").rename(local / "n35e138.csv")
+    # So is turning issued codes provisional again.
+    for module in (merge_module, codes_module):
+        monkeypatch.setattr(module, "ID_STATUS", "provisional")
+    with pytest.raises(ValueError, match="provisional"):
+        merge(local, out, systems, notes, FakeLookup())
 
 
 def test_a_basin_cut_by_the_mosaic_edge_is_grown_to_its_full_extent(tmp_path):

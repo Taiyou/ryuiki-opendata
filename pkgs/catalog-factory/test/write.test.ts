@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Factory } from "../src/factory";
 import { GeometryReader } from "../src/geometry";
 import { handle } from "../src/http";
-import { LICENSE_ID, licenseVerdict } from "../src/rules";
+import { DEFAULT_LICENSE_ID } from "../src/rules";
 import { BASE, FakeKukan, ORG } from "./fakeKukan";
 import { FIXTURE_PARQUET } from "./fixture";
 
@@ -124,7 +124,7 @@ describe("registering a draft", () => {
     const pkg = kukan.packages.find((p) => p.name === "ws-sagami-dams");
     expect(pkg?.state).toBe("draft");
     expect(pkg?.creatorUserId).toBe("user-alice");
-    expect(pkg?.licenseId).toBe(LICENSE_ID);
+    expect(pkg?.licenseId).toBe(DEFAULT_LICENSE_ID);
     expect(pkg?.ownerOrg).toBe(ORG.id);
     expect(pkg?.extras?.factory).toMatch(/^ryuiki-catalog-factory@/);
 
@@ -271,15 +271,31 @@ describe("registering a draft", () => {
     expect(ok.body.errors).toEqual([]);
   });
 
-  it("validate_draft refuses a non-commercial source (国土数値情報 W01 「非商用」)", async () => {
+  it("leaves licence judgement to the agent: no source-licence check, the agent's license_id is kept", async () => {
     const call = await connect(ALICE);
+    await call("create_or_update_draft", {
+      ...draftInput("ws-w01", "国土数値情報 非商用（旧国土情報利用約款）"),
+      license_id: "other-nc",
+    });
+    const pkg = kukan.packages.find((p) => p.name === "ws-w01");
+    expect(pkg?.licenseId).toBe("other-nc");
+    await upload(call, "ws-w01", "data", "d.geojson", JSON.stringify(DAMS));
+    await upload(call, "ws-w01", "processing_record", "p.md", "# 記録\n");
+    await call("tag_watersheds", {
+      name: "ws-w01",
+      tagging: "point",
+      geojson: DAMS,
+    });
+    // A metadata update without license_id keeps the agent's choice.
     await call(
       "create_or_update_draft",
       draftInput("ws-w01", "国土数値情報 非商用（旧国土情報利用約款）"),
     );
+    expect(pkg?.licenseId).toBe("other-nc");
     const v = await call("validate_draft", { name: "ws-w01" });
-    expect(v.body.ok).toBe(false);
-    expect(JSON.stringify(v.body.errors)).toContain("CC BY 4.0 で出せない");
+    expect(v.body.errors).toEqual([]);
+    expect(v.body.warnings).toEqual([]);
+    expect(v.body.ok).toBe(true);
   });
 
   it("warns when a published dataset has the same source_url", async () => {
@@ -432,26 +448,5 @@ describe("refusals", () => {
     const r = await call("create_or_update_draft", draftInput("ws-anon"));
     expect(r.body.error).toBe("no_token");
     expect(kukan.calls).toEqual([]);
-  });
-});
-
-describe("licenseVerdict", () => {
-  it("sorts source licences", () => {
-    expect(licenseVerdict("CC BY 4.0")).toBe("compatible");
-    expect(licenseVerdict("CC0 1.0")).toBe("compatible");
-    expect(licenseVerdict("公共データ利用規約（第1.0版）")).toBe("compatible");
-    expect(licenseVerdict("CC BY-NC 4.0")).toBe("incompatible");
-    expect(licenseVerdict("CC BY-SA 4.0")).toBe("incompatible");
-    expect(licenseVerdict("ODbL 1.0")).toBe("incompatible");
-    expect(licenseVerdict("非商用")).toBe("incompatible");
-    expect(licenseVerdict("独自の利用規約")).toBe("unknown");
-    // 国土数値情報's own labels (found by the end-to-end run with P29 / W01).
-    expect(licenseVerdict("国土数値情報 オープンデータ（CC_BY_4.0）")).toBe(
-      "compatible",
-    );
-    expect(licenseVerdict("CC_BY_NC_4.0")).toBe("incompatible");
-    expect(licenseVerdict("国土数値情報 商用可（旧国土情報利用約款）")).toBe(
-      "incompatible",
-    );
   });
 });

@@ -128,7 +128,7 @@ function registerWriteTools(server: McpServer, ctx: RequestContext) {
     {
       title: "下書きを作る・更新する",
       description:
-        "KUKAN に非公開の下書きを作るか、ファクトリーが作った下書きのメタデータを更新する。licenseId（CC BY 4.0）・組織・目印の extras（factory）はサーバーが入れる。extras は渡したキーだけを上書きする。watershed_ids などの流域タグは書けない（tag_watersheds で付ける）。公開済みのデータセットや、ファクトリーが作っていない下書きは断る。",
+        "KUKAN に非公開の下書きを作るか、ファクトリーが作った下書きのメタデータを更新する。組織と目印の extras（factory）はサーバーが入れる。データセットのライセンスは license_id で渡す（既定は CC-BY-4.0。KUKAN のライセンス ID）。extras は渡したキーだけを上書きする。watershed_ids などの流域タグは書けない（tag_watersheds で付ける）。公開済みのデータセットや、ファクトリーが作っていない下書きは断る。",
       inputSchema: {
         name: NAME,
         title: z.string().min(1).describe("題名"),
@@ -136,6 +136,12 @@ function registerWriteTools(server: McpServer, ctx: RequestContext) {
           .string()
           .min(1)
           .describe("説明。credit と同じ出典の文を含める"),
+        license_id: z
+          .string()
+          .optional()
+          .describe(
+            "データセットのライセンス（KUKAN のライセンス ID。既定 CC-BY-4.0）",
+          ),
         extras: z
           .record(z.string(), z.unknown())
           .describe(

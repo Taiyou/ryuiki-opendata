@@ -34,7 +34,10 @@ export function guideText(o: { clipVersion: string; clipCredit: string }) {
 ### データセット
 
 - \`name\` は \`ws-\` で始め、英小文字・数字・\`.\` \`_\` \`-\` だけで ${LIMITS.nameMaxLength} 文字まで（\`${NAME_PATTERN.source}\`）。同じものを取り直すときは同じ名前を使う
-- ライセンス（\`licenseId\`）は CC BY 4.0 で、サーバーが入れる。**CC BY 4.0 で出せない元データは登録しない**（非商用 NC、改変禁止 ND、継承 SA・ODbL など）。記録ごとにライセンスが違うデータは、出せるものだけを残す
+- **ライセンスはあなたが判断する。** このサーバーのツールは元データのライセンスを確かめない。配布ページの利用条件を読み、出してよいものだけを登録する
+  - 私たちが出すデータは CC BY 4.0（\`license_id\` の既定 \`CC-BY-4.0\`）。**CC BY 4.0 で出せない元データは登録しない**（非商用 NC、改変禁止 ND、継承 SA・ODbL など）。記録ごとにライセンスが違うデータは、出せるものだけを残す
+  - 利用者がそれでも登録すると決めたとき（身内のデモなど）は、\`license_id\` を実態に合わせ（例 \`other-nc\`）、説明の冒頭にその理由と「公開しない」ことを書く
+  - \`source_license\` には元データのライセンスを、配布ページの表示のとおりに書く。公開する人がこれを見て確かめる
 - 組織は「流域オープンデータ」で、サーバーが入れる。出典は組織ではなく extras と説明に書く
 - 説明（\`notes\`）には、何のデータか、どの流域か、元データと加工の内容、\`credit\` と同じ出典の文を書く
 
@@ -66,7 +69,7 @@ export function guideText(o: { clipVersion: string; clipCredit: string }) {
 
 - \`tag_watersheds\` で付ける。\`watershed_ids\` を自分で書くことはできない
 - 範囲は、アップロードした GeoJSON のリソースか、小さな GeoJSON で渡す。\`clip\` のときは切り出しに使った流域の ID も渡す
-- \`validate_draft\` が \`ok: true\` になるまで直す。\`warnings\` は公開する人が確かめる点
+- \`validate_draft\` が \`ok: true\` になるまで直す。\`warnings\` は公開する人が確かめる点。\`validate_draft\` は形（項目・出典の書き方・処理の記録・上限）を確かめるだけで、ライセンスの判断はしない
 
 ### 重複
 

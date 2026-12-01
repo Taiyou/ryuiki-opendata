@@ -6,8 +6,12 @@
 import { LIMITS, NAME_PATTERN } from "./guide";
 import type { KukanPackage, KukanResource } from "./kukan";
 
-/** KUKAN's licence ID for CC BY 4.0: every factory draft gets it. */
-export const LICENSE_ID = "CC-BY-4.0";
+/**
+ * The dataset licence when the agent names none (KUKAN's ID for CC BY 4.0).
+ * Whether a source may be republished is the agent's and the reviewer's
+ * call (the guide), not a check here.
+ */
+export const DEFAULT_LICENSE_ID = "CC-BY-4.0";
 
 export const TAGGINGS = ["clip", "point", "admin-overlap"] as const;
 export type Tagging = (typeof TAGGINGS)[number];
@@ -33,27 +37,6 @@ export const AGENT_EXTRAS = [
 export const ROLE_KEY = "factory_role";
 export const ROLES = ["data", "processing_record"] as const;
 export type Role = (typeof ROLES)[number];
-
-/**
- * Source licences that cannot be republished as CC BY 4.0: non-commercial,
- * no-derivatives, share-alike / ODbL, and 国土数値情報's 「非商用」.
- */
-const INCOMPATIBLE =
-  /((^|[^a-z])(NC|ND|SA)([^a-z]|$)|NonCommercial|NoDerivatives|ShareAlike|ODbL|非商用|商用不可|再配布(不可|禁止)|改変(不可|禁止)|旧国土情報利用約款)/i;
-/**
- * Licences known to allow CC BY 4.0 republication with credit, anywhere in
- * the text (国土数値情報 shows 「オープンデータ（CC_BY_4.0）」).
- */
-const COMPATIBLE =
-  /(CC[-_ ]?BY[-_ ]?(4\.0|2\.1[-_ ]?JP)|CC0|PDM|Public Domain|公共データ利用規約|PDL[-_ ]?1\.0|政府標準利用規約|GJSTU)/i;
-
-export function licenseVerdict(
-  license: string,
-): "compatible" | "incompatible" | "unknown" {
-  if (INCOMPATIBLE.test(license)) return "incompatible";
-  if (COMPATIBLE.test(license)) return "compatible";
-  return "unknown";
-}
 
 export const isFactoryDraft = (p: KukanPackage) =>
   p.state === "draft" &&
@@ -92,10 +75,10 @@ export function validatePackage(
     );
   if (p.name.length > LIMITS.nameMaxLength)
     err("name", `name は ${LIMITS.nameMaxLength} 文字まで`);
-  if (p.licenseId !== LICENSE_ID)
+  if (!p.licenseId?.trim())
     err(
       "licenseId",
-      `ライセンスが ${LICENSE_ID} でない。create_or_update_draft で直す`,
+      "データセットのライセンスが無い。create_or_update_draft で入れる",
     );
   if (p.ownerOrg !== o.ownerOrg)
     err(
@@ -115,21 +98,6 @@ export function validatePackage(
   const credit = str("credit");
   if (credit && p.notes && !p.notes.includes(credit))
     err("notes", "説明（notes）に credit と同じ出典の文を入れる");
-
-  const license = str("source_license");
-  if (license) {
-    const v = licenseVerdict(license);
-    if (v === "incompatible")
-      err(
-        "extras.source_license",
-        `元データのライセンス「${license}」は CC BY 4.0 で出せない。出せる記録だけに絞るか、登録しない`,
-      );
-    else if (v === "unknown")
-      warnings.push({
-        field: "extras.source_license",
-        message: `「${license}」が CC BY 4.0 で出せるかを機械では判定できない。公開する人が確かめる`,
-      });
-  }
 
   const ids = extras.watershed_ids;
   if (!Array.isArray(ids) || ids.length === 0 || !str("watershed_id_version"))

@@ -25,8 +25,8 @@ import {
 } from "./kukan";
 import {
   AGENT_EXTRAS,
+  DEFAULT_LICENSE_ID,
   isFactoryDraft,
-  LICENSE_ID,
   ROLE_KEY,
   type Role,
   roleOf,
@@ -146,11 +146,12 @@ export class Writer {
       extras: Extras;
     },
     ownerOrg: string,
+    licenseId?: string,
   ): Promise<KukanPackage> {
     const draft = await this.requireDraft(name);
     return this.kukan.updatePackage(draft.id, {
       name,
-      licenseId: LICENSE_ID,
+      licenseId: licenseId ?? draft.licenseId ?? DEFAULT_LICENSE_ID,
       ownerOrg,
       ...change(draft),
     });
@@ -164,6 +165,7 @@ export class Writer {
     name: string;
     title: string;
     notes: string;
+    license_id?: string;
     extras: Extras;
   }): Promise<Result> {
     return this.run(async () => {
@@ -190,10 +192,10 @@ export class Writer {
         },
       });
       const p = existing
-        ? await this.putDraft(input.name, body, ownerOrg)
+        ? await this.putDraft(input.name, body, ownerOrg, input.license_id)
         : await this.kukan.createDraft({
             name: input.name,
-            licenseId: LICENSE_ID,
+            licenseId: input.license_id ?? DEFAULT_LICENSE_ID,
             ownerOrg,
             ...body(null),
           });

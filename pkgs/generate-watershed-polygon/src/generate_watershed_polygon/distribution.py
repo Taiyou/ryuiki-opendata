@@ -28,6 +28,7 @@ from pmtiles.tile import Compression, TileType, zxy_to_tileid
 from pmtiles.writer import Writer
 
 from .build import CREDIT, FIELDS, ID_STATUS, LICENSE, SOURCE_URL
+from .codes import ID_MAP, apply_codes
 from .raster import SOURCE_VERSION
 
 GEOPARQUET_VERSION = "1.1.0"
@@ -102,12 +103,14 @@ def geo_metadata(bbox: list[float], geometry_types: Iterable[str]) -> dict:
     }
 
 
-def _table(features: list[dict], source: Path) -> pa.Table:
+def _table(features: list[dict], source: Path, codes: dict[str, list]) -> pa.Table:
+    """Table of one tile's features, with the tile keys replaced by the issued codes."""
     cols: dict[str, list] = {f: [] for f in FIELDS}
     for feat in features:
         props = feat["properties"]
         if list(props) != FIELDS:
             raise ValueError(f"{source}: attributes {list(props)} are not {FIELDS}")
+        props = apply_codes(props, codes, source)
         for f in FIELDS:
             cols[f].append(props[f])
     geoms = shapely.from_geojson([json.dumps(f["geometry"]) for f in features])
@@ -120,8 +123,9 @@ def _table(features: list[dict], source: Path) -> pa.Table:
     return pa.table(data, schema=SCHEMA)
 
 
-def write_geoparquet(sources: list[Path], out: Path) -> dict:
-    """Stream the tile GeoJSONs into one GeoParquet; return counts and the level-1 area."""
+def write_geoparquet(sources: list[Path], out: Path, codes: dict[str, list]) -> dict:
+    """Stream the tile GeoJSONs into one GeoParquet with the issued codes (codes.ID_MAP);
+    return counts and the level-1 area."""
     if not sources:
         raise ValueError("no tile GeoJSON to package")
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -136,7 +140,7 @@ def write_geoparquet(sources: list[Path], out: Path) -> dict:
             features = json.loads(path.read_text())["features"]
             if not features:
                 continue
-            table = _table(features, path)
+            table = _table(features, path, codes)
             for uid in table["watershed_id"].to_pylist():
                 if uid in ids:
                     raise ValueError(f"duplicate watershed_id {uid} ({path})")
@@ -349,7 +353,10 @@ def pmtiles_metadata(min_zoom: int, max_zoom: int) -> dict:
 def package(local: Path, dist: Path, log=print) -> dict:
     """``local/<tile>.geojson`` → ``dist/watersheds.parquet`` + ``dist/watersheds.pmtiles``."""
     parquet = dist / "watersheds.parquet"
-    stats = write_geoparquet(tile_paths(local), parquet)
+    id_map = local / ID_MAP
+    if not id_map.exists():
+        raise FileNotFoundError(f"{id_map} not found: run build:japan (or --merge-only) first")
+    stats = write_geoparquet(tile_paths(local), parquet, json.loads(id_map.read_text()))
     log(f"wrote {parquet}: {stats}")
     pmtiles = dist / "watersheds.pmtiles"
     stats |= write_pmtiles(parquet, pmtiles, log=log)

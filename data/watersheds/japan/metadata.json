@@ -21,7 +21,9 @@
       "3": 6586,
       "4": 6086
     },
-    "units_total": 24551
+    "units_total": 24551,
+    "level1_with_system_number": 1427,
+    "retired": 0
   },
   "area": {
     "level1_total_km2": 377063.5,
@@ -141,25 +143,25 @@
   ],
   "closed_depressions": [
     {
-      "watershed_id": "n34e131-034",
+      "watershed_id": "3550002",
       "lon": 131.240069,
       "lat": 34.182964,
       "area_km2": 0.633
     },
     {
-      "watershed_id": "n35e138-008",
+      "watershed_id": "1950001",
       "lon": 138.593324,
       "lat": 35.457986,
       "area_km2": 20.775
     },
     {
-      "watershed_id": "n35e138-007",
+      "watershed_id": "190002",
       "lon": 138.628907,
       "lat": 35.474345,
       "area_km2": 21.21
     },
     {
-      "watershed_id": "n43e144-016",
+      "watershed_id": "0150097",
       "lon": 144.554722,
       "lat": 43.567649,
       "area_km2": 1.644
@@ -295,8 +297,8 @@
   "grown_units": 6,
   "warnings": 0,
   "run": {
-    "tile_seconds_total": 8223,
-    "max_tile_rss_mb": 25792
+    "tile_seconds_total": 6198,
+    "max_tile_rss_mb": 25616
   },
   "class_a": {
     "published_area_credit": "国土交通省「日本の川」の流域面積",

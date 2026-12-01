@@ -11,6 +11,13 @@
 
 export const TOKEN_PATH = /^\/mcp\/([^/]+)\/?$/;
 
+/**
+ * A plugin's header template whose value the user left empty arrives as
+ * `Bearer` or `Bearer ${user_config.kukan_token}` (agent-plugins/datafactory).
+ * Both mean "no token", so the read-only tools keep working.
+ */
+const UNSET_PLACEHOLDER = /^\$\{[^}]*\}$/;
+
 export type TokenResult =
   | { ok: true; token: string | null }
   | { ok: false; error: string };
@@ -23,10 +30,10 @@ export function kukanTokenFromRequest(request: Request): TokenResult {
   const auth = request.headers.get("authorization");
   let headerToken: string | null = null;
   if (auth !== null) {
-    const m = /^Bearer\s+(\S+)\s*$/i.exec(auth);
+    const m = /^Bearer(?:\s+(\S+))?\s*$/i.exec(auth);
     if (!m)
       return { ok: false, error: "Authorization は Bearer <トークン> の形式" };
-    headerToken = m[1];
+    headerToken = m[1] && !UNSET_PLACEHOLDER.test(m[1]) ? m[1] : null;
   }
 
   if (pathToken !== null && headerToken !== null && pathToken !== headerToken)

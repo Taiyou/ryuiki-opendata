@@ -1,0 +1,13 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
+  "mcpServers": {
+    "ryuiki-watershed": {
+      "type": "streamable-http",
+      "url": "https://ryuiki-watershed-api.invalid/mcp"
+    },
+    "ryuiki-factory": {
+      "type": "streamable-http",
+      "url": "https://ryuiki-catalog-factory.invalid/mcp"
+    }
+  }
+}

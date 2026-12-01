@@ -87,16 +87,17 @@ Stop and ask when: the same check fails 3 times for different reasons, the fix n
 
 ## Per-package guides
 
-Each workspace package has its own `AGENTS.md`. **Read the relevant one before working in a package.** Add each new package here as `` `pkgs/<name>/AGENTS.md` — <one line> ``.
+Each workspace package has its own `AGENTS.md`. **Read the relevant one before working in a package.** Add each new package here as `` `<dir>/AGENTS.md` — <one line> `` (usually `pkgs/<name>`).
 
 - `pkgs/map-preview/AGENTS.md` — Vite + React + MapLibre viewer that overlays watershed GeoJSON outputs on a MapTiler base map; local dev, or a static Vercel deploy of `data/watersheds/`
 - `pkgs/generate-watershed-polygon/AGENTS.md` — Python/uv pipeline: J-FlwDir → nested watershed polygons + provisional IDs for all of Japan, and GeoParquet/PMTiles
 - `pkgs/catalog-factory/AGENTS.md` — remote MCP (Vercel Functions) for registering watershed data as private KUKAN drafts: the guide, the authoritative watershed polygon, and the caller's KUKAN token
 - `pkgs/watershed-api/AGENTS.md` — REST API (`/v0`) + MCP (`/mcp`, stdio) that resolve watershed IDs by ID, name and location; Vercel Functions reading the released PMTiles by Range
+- `agent-plugins/AGENTS.md` — plugins we distribute (Agent Plugins + Claude Code formats; the root `.claude-plugin/marketplace.json` lists them): `datafactory` bundles the two MCP servers and a registration skill
 
 ## Monorepo layout
 
-pnpm workspace (`pnpm-workspace.yaml` → `pkgs/*`). Node 24 (`.nvmrc`), `pnpm@10.15.0`. Root scripts delegate via `pnpm --filter`; always run from the repo root using those aliases:
+pnpm workspace (`pnpm-workspace.yaml` → `pkgs/*`, plus `agent-plugins`). Node 24 (`.nvmrc`), `pnpm@10.15.0`. Root scripts delegate via `pnpm --filter`; always run from the repo root using those aliases:
 
 ```
 pnpm <alias> <script>     # → pkgs/<name>   (aliases are added with each package)
@@ -104,6 +105,7 @@ pnpm map-preview dev      # → pkgs/map-preview: http://localhost:5174
 pnpm generate-watershed-polygon build:japan    # → data/watersheds/japan/ (+ local out/japan/)
 pnpm watershed-api dev    # → pkgs/watershed-api: http://localhost:5175/v0/meta, /mcp
 pnpm catalog-factory dev  # → pkgs/catalog-factory: http://localhost:5176/mcp
+pnpm agent-plugins test   # → agent-plugins: checks the distributed plugins
 pnpm verify               # = scripts/verify.sh
 ```
 

@@ -15,6 +15,27 @@ importers:
         specifier: ^2.2.4
         version: 2.2.4
 
+  agent-plugins:
+    devDependencies:
+      '@ryuiki/catalog-factory':
+        specifier: workspace:*
+        version: link:../pkgs/catalog-factory
+      '@ryuiki/watershed-api':
+        specifier: workspace:*
+        version: link:../pkgs/watershed-api
+      '@types/node':
+        specifier: ^26.6.11
+        version: 26.6.11
+      ajv:
+        specifier: ^8.20.0
+        version: 8.20.0
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@types/node@26.6.11)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(tsx@4.23.15))
+
   pkgs/catalog-factory:
     dependencies:
       '@modelcontextprotocol/sdk':

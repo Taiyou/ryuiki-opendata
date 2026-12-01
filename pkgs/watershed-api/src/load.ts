@@ -21,8 +21,9 @@ import { buildIndex } from "./watershedIndex";
 
 const DATA_DIR = new URL("../../../data/watersheds/japan/", import.meta.url);
 
-function releaseInfo(): ReleaseInfo {
-  const { repo, tag, asset } = releasePin;
+/** An asset of the pinned release (default: the PMTiles this service reads). */
+export function releaseInfo(asset: string = releasePin.asset): ReleaseInfo {
+  const { repo, tag } = releasePin;
   return {
     repo,
     tag,
@@ -31,7 +32,7 @@ function releaseInfo(): ReleaseInfo {
   };
 }
 
-type ServiceData = {
+export type ServiceData = {
   watershedCsv: string;
   retiredCsv: string;
   metadata: DatasetMeta;

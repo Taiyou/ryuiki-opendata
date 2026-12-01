@@ -44,7 +44,7 @@ function idSpec(service: WatershedService): string {
   return `${ID_SPEC}\n\nデータ：${e.credit}（${e.license}、${e.source_version}）。ID の版：${e.id_version}（${e.id_status}）。`;
 }
 
-function toolResult(r: Result) {
+export function toolResult(r: Result) {
   return {
     content: [{ type: "text" as const, text: JSON.stringify(r.body) }],
     structuredContent: r.body,

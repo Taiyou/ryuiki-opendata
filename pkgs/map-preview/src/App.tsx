@@ -120,7 +120,24 @@ function addStyleLayers(
     ...common,
     paint: { "line-color": "#1f2937", "line-width": 1 },
   });
+  // Point features (e.g. biodiversity occurrences) need a circle layer; fill
+  // and line layers draw nothing for them.
+  map.addLayer({
+    id: `point:${id}`,
+    type: "circle",
+    ...common,
+    filter: ["==", ["geometry-type"], "Point"],
+    paint: {
+      "circle-color": fillColor,
+      "circle-radius": 5,
+      "circle-stroke-color": "#ffffff",
+      "circle-stroke-width": 1.5,
+    },
+  });
 }
+
+/** Layer ids that open a popup on click. */
+const CLICKABLE = ["point:", "fill:"];
 
 /** Popup body built with DOM nodes so property values are never parsed as HTML. */
 function propsTable(props: Record<string, unknown>): HTMLTableElement {
@@ -162,6 +179,7 @@ export function App() {
       if (existing) {
         map.removeLayer(`fill:${id}`);
         map.removeLayer(`line:${id}`);
+        map.removeLayer(`point:${id}`);
         map.removeSource(srcId(id));
       }
       map.addSource(srcId(id), {
@@ -229,7 +247,7 @@ export function App() {
     const fillsAt = (e: MapMouseEvent) =>
       map
         .queryRenderedFeatures(e.point)
-        .filter((f) => f.layer.id.startsWith("fill:"));
+        .filter((f) => CLICKABLE.some((p) => f.layer.id.startsWith(p)));
     map.on("click", (e) => {
       const f = fillsAt(e)[0];
       if (!f) return;
@@ -270,6 +288,9 @@ export function App() {
           addError(`${id}: ${String(e)}`);
         }
       }
+      // Points on top of every polygon layer, whichever loaded last.
+      for (const l of map.getStyle().layers)
+        if (l.id.startsWith("point:")) map.moveLayer(l.id);
     });
     return () => map.remove();
   }, [addLayer, addPmtilesLayer, addError]);
@@ -297,6 +318,8 @@ export function App() {
       const view = levelView(level, l.levels.length > 0);
       map.setLayoutProperty(fill, "visibility", vis);
       map.setLayoutProperty(line, "visibility", vis);
+      if (map.getLayer(`point:${l.id}`))
+        map.setLayoutProperty(`point:${l.id}`, "visibility", vis);
       map.setFilter(fill, view.fill);
       map.setFilter(line, view.line);
       map.setPaintProperty(line, "line-width", view.lineWidth);

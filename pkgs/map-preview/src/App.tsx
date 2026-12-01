@@ -32,6 +32,7 @@ import { isPmtiles, pmtilesInfo } from "./pmtiles";
 import { hasCamera, parseViewParams } from "./viewParams";
 
 setWorkerUrl(workerUrl);
+const REPO_URL = "https://github.com/yu23ki14/ryuiki-opendata";
 const pmtilesProtocol = new Protocol();
 addProtocol("pmtiles", pmtilesProtocol.tile);
 
@@ -327,6 +328,19 @@ export function App() {
     <div className="app">
       <aside>
         <h1>流域マップ プレビュー</h1>
+        <p className="links">
+          <a href={REPO_URL} target="_blank" rel="noopener noreferrer">
+            GitHub
+          </a>
+          {" · "}
+          <a
+            href={`${REPO_URL}/releases`}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            データ（リリース）
+          </a>
+        </p>
         {!MAPTILER_KEY && (
           <p className="hint">
             <code>VITE_MAPTILER_KEY</code> が未設定のため OSM

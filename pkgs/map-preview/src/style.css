@@ -22,7 +22,13 @@ aside {
 
 aside h1 {
   font-size: 16px;
+  margin: 0 0 4px;
+}
+
+.links {
   margin: 0 0 12px;
+  font-size: 12px;
+  color: #666;
 }
 
 aside ul {

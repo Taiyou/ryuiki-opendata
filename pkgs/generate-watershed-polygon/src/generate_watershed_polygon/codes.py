@@ -65,11 +65,11 @@ LEDGER_FIELDS = [
     "outlet_lat",
 ]
 RETIRED_FIELDS = [*LEDGER_FIELDS, "retired_at"]
-#: Run-local tile key → [issued code, area_km2, river_system_code, pfafstetter, level-1 name or
-#: None (keep the tile's)], written by the merge next to the tiles and read by distribution.py
-#: (the area catches a map left over from other tile results).
+#: Run-local tile key → [issued code, area_km2, pfafstetter, level-1 name or None (keep the
+#: tile's)], written by the merge next to the tiles and read by distribution.py (the area
+#: catches a map left over from other tile results).
 ID_MAP = "id_map.json"
-ID_MAP_ENTRY = 5
+ID_MAP_ENTRY = 4
 
 
 @dataclass(frozen=True)
@@ -204,9 +204,9 @@ def apply_codes(props: dict, codes: dict[str, list], where: object = "") -> dict
         raise ValueError(f"{where}: {ID_MAP} is from an older merge (run the merge again)")
     if float(props["area_km2"]) != float(entry[1]):
         raise ValueError(f"{where}: {props['watershed_id']} differs from the merged unit")
-    out["river_system_code"], out["pfafstetter"] = entry[2], entry[3]
-    if entry[4] is not None:
-        out["name"] = entry[4]
+    out["pfafstetter"] = entry[2]
+    if entry[3] is not None:
+        out["name"] = entry[3]
     out["id_status"] = ID_STATUS
     return {k: out[k] for k in OUTPUT_FIELDS}
 

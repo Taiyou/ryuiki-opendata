@@ -43,14 +43,14 @@ def unit(uid, parent, level, box, name="相模川", kind="basin", area=100.0):
     return {"type": "Feature", "geometry": geom, "properties": props}
 
 
-#: Tile key → [issued code, area_km2, river_system_code, pfafstetter, level-1 name], as merge.py
-#: writes it to id_map.json.
+#: Tile key → [issued code, area_km2, pfafstetter, level-1 name], as merge.py writes it to
+#: id_map.json.
 CODES = {
-    "n35e139-001": ["830307", "1600.0", "830307", "", "相模川"],
-    "n35e139-001-1": ["830307-1", "800.0", "830307", "1", None],
-    "n35e139-001-2": ["830307-2", "800.0", "830307", "2", None],
-    "n34e139-001": ["1470001", "100.0", "", "", None],
-    "x-001": ["1470002", "100.0", "", "", None],
+    "n35e139-001": ["830307", "1600.0", "", "相模川"],
+    "n35e139-001-1": ["830307-1", "800.0", "1", None],
+    "n35e139-001-2": ["830307-2", "800.0", "2", None],
+    "n34e139-001": ["1470001", "100.0", "", None],
+    "x-001": ["1470002", "100.0", "", None],
 }
 
 
@@ -90,9 +90,7 @@ def test_geoparquet_has_every_unit_and_attribute(local, tmp_path):
     table = pq.read_table(out)
     assert table.column_names == [*OUTPUT_FIELDS, "geometry", "bbox"]
     rows = {r["watershed_id"]: r for r in table.select(OUTPUT_FIELDS).to_pylist()}
-    assert rows["830307-2"]["river_system_code"] == "830307"
-    assert rows["830307-2"]["pfafstetter"] == "2"
-    assert rows["1470001"]["river_system_code"] == "" and rows["1470001"]["pfafstetter"] == ""
+    assert rows["830307-2"]["pfafstetter"] == "2" and rows["1470001"]["pfafstetter"] == ""
     assert table.num_rows == 4
     meta = pq.read_metadata(out).metadata
     assert meta[b"credit"].decode() == CREDIT

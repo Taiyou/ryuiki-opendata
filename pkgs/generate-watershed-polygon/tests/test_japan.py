@@ -357,12 +357,12 @@ def test_merge_combines_tiles_and_a_rerun_replaces_only_its_tile(single, tmp_pat
     # n35e139 has polygons, so its basins carry the 水系 number (the largest bare, the rest
     # branches); n35e138 has no GeoJSON here, so its basins get 7-digit codes.
     assert sorted(c for c in ids if c.split(".")[0] == "830307") == ["830307", "830307.1"]
-    # Meaning lives in attributes: the 水系 number on every basin unit with a polygon, the
-    # Pfafstetter code on sub-units. The unit holding the number bare is named after the 水系
-    # (class A here, so the published name wins over W05's); a branch keeps its own name.
+    # Meaning lives in attributes: the Pfafstetter code on sub-units (no W05 水系 column). The
+    # unit holding the number bare is named after the 水系 (class A here, so the published name
+    # wins over W05's); a branch keeps its own name.
     with (out / "watershed_ids.csv").open() as f:
         table = {r["watershed_id"]: r for r in csv.DictReader(f)}
-    assert all(r["river_system_code"] == "830307" for i, r in table.items() if i[0] == "8")
+    assert "river_system_code" not in next(iter(table.values()))
     assert all(r["pfafstetter"] == i.split("-")[1] for i, r in table.items() if "-" in i)
     assert table["830307"]["name"] == "テスト川"
     assert table["830307.1"]["name"] not in ("テスト川", "W05の本川名")

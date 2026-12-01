@@ -55,7 +55,6 @@ SCHEMA = pa.schema(
         ("level", pa.int32()),
         ("name", pa.string()),
         ("kind", pa.string()),
-        ("river_system_code", pa.string()),
         ("pfafstetter", pa.string()),
         ("area_km2", pa.float64()),
         ("outlet_lon", pa.float64()),

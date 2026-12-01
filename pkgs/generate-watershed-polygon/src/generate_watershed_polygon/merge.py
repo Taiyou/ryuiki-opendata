@@ -135,12 +135,12 @@ def pfaf_of(key: str) -> str:
     return parts[2]
 
 
-def basin_polygons(local_dir: Path) -> Iterator[tuple[str, object]]:
-    """(tile key, shapely geometry) of every basin unit (all levels), one tile file at a time."""
+def level1_polygons(local_dir: Path) -> Iterator[tuple[str, object]]:
+    """(tile key, shapely geometry) of every level-1 basin, one tile file at a time."""
     for path in sorted(local_dir.glob(f"{TILE_STEM}.geojson")):
         for f in json.loads(path.read_text())["features"]:
             p = f["properties"]
-            if p["kind"] == "basin":
+            if p["level"] == 1 and p["kind"] == "basin":
                 yield p["watershed_id"], shape(f["geometry"])
 
 
@@ -239,18 +239,15 @@ def merge(local_dir: Path, out_dir: Path, class_a_csv: Path, notes_csv: Path, lo
     ledger, retired = read_ledger(out_dir)
     if ledger:
         check_ledger_run(out_dir, meta["tiles_processed"])
-    systems = {key: lookup.system_of(poly) for key, poly in basin_polygons(local_dir)}
+    systems = {key: lookup.system_of(poly) for key, poly in level1_polygons(local_dir)}
     top = {r["watershed_id"] for r in rows if r["level"] == "1"}
-    codes, gone = issue_ids(
-        items_of(rows, {k: s for k, s in systems.items() if k in top}, lookup), ledger, retired
-    )
+    codes, gone = issue_ids(items_of(rows, systems, lookup), ledger, retired)
 
     def id_map_of(names: dict[str, str]) -> dict[str, list]:
         return {
             (k := r["watershed_id"]): [
                 codes[k],
                 r["area_km2"],
-                systems.get(k) or "",
                 "" if k in top else pfaf_of(k),
                 names.get(k),
             ]
@@ -268,7 +265,7 @@ def merge(local_dir: Path, out_dir: Path, class_a_csv: Path, notes_csv: Path, lo
     for d in meta["closed_depressions"]:
         d["watershed_id"] = codes.get(d["watershed_id"])
     meta["counts"]["level1_with_system_number"] = sum(1 for k in top if systems.get(k))
-    meta["counts"]["level1_named_after_system"] = sum(1 for k in top if id_map[k][4] is not None)
+    meta["counts"]["level1_named_after_system"] = sum(1 for k in top if id_map[k][3] is not None)
     meta["counts"]["retired"] = len(retired) + len(gone)
     out_dir.mkdir(parents=True, exist_ok=True)
     (local_dir / ID_MAP).write_text(json.dumps(id_map, indent=0) + "\n")

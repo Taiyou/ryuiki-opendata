@@ -196,14 +196,14 @@ def tile_row(key, parent, area, name="高時川", level=2):
 
 def test_apply_codes():
     id_map = {
-        "t-001": ["860602", "1700.0", "860602", "", "淀川"],
-        "t-001-2": ["860602-2", 400.0, "860602", "2", None],
+        "t-001": ["860602", "1700.0", "", "淀川"],
+        "t-001-2": ["860602-2", 400.0, "2", None],
     }
     row = tile_row("t-001-2", "t-001", "400.0")
     out = apply_codes(row, id_map)
     assert list(out) == OUTPUT_FIELDS
     assert out["watershed_id"] == "860602-2" and out["parent_id"] == "860602"
-    assert out["river_system_code"] == "860602" and out["pfafstetter"] == "2"
+    assert "river_system_code" not in out and out["pfafstetter"] == "2"
     assert out["name"] == "高時川"  # no name in the map: the tile's main-stem name stays
     assert out["id_status"] == "provisional"
     top_out = apply_codes(tile_row("t-001", None, 1700.0, level=1), id_map)

@@ -1,5 +1,7 @@
 import type { FeatureCollection } from "geojson";
 import {
+  addProtocol,
+  type DataDrivenPropertyValueSpecification,
   type GeoJSONSource,
   LngLatBounds,
   type LngLatBoundsLike,
@@ -15,20 +17,38 @@ import "maplibre-gl/dist/maplibre-gl.css";
 // maplibre-gl loads its worker from next to its own file, which a bundled build
 // does not emit; without this, a deployed map stays blank (no tiles, no layers).
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
+import { PMTiles, Protocol } from "pmtiles";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   attributionFor,
-  type Decorated,
+  colorExpression,
   decorate,
   defaultLevel,
   displayProps,
   levelView,
 } from "./decorate";
 import { LAYER_INDEX, layerPath } from "./layerUrls";
+import { isPmtiles, pmtilesInfo } from "./pmtiles";
+import { hasCamera, parseViewParams } from "./viewParams";
 
 setWorkerUrl(workerUrl);
+const pmtilesProtocol = new Protocol();
+addProtocol("pmtiles", pmtilesProtocol.tile);
 
-type Layer = { id: string; visible: boolean } & Decorated;
+type Layer = {
+  id: string;
+  visible: boolean;
+  /** Distinct `level` values, ascending; empty when the layer has none. */
+  levels: number[];
+  /** PMTiles: levels shown only from some zoom on → that zoom. */
+  levelFromZoom?: Record<number, number>;
+  /** Shown next to the name (feature count, zoom range). */
+  note: string;
+};
+
+const params = parseViewParams(window.location.search);
+/** A camera in the URL hash wins over fitting to the loaded layers. */
+const keepCamera = hasCamera(window.location.hash);
 
 const MAPTILER_KEY = import.meta.env.VITE_MAPTILER_KEY;
 
@@ -76,6 +96,31 @@ function bounds(fc: FeatureCollection): LngLatBoundsLike | null {
   return b.isEmpty() ? null : b;
 }
 
+/** The fill and outline layers every source gets; levelView filters them later. */
+function addStyleLayers(
+  map: MlMap,
+  id: string,
+  fillColor: DataDrivenPropertyValueSpecification<string>,
+  sourceLayer?: string,
+) {
+  const common = {
+    source: srcId(id),
+    ...(sourceLayer ? { "source-layer": sourceLayer } : {}),
+  };
+  map.addLayer({
+    id: `fill:${id}`,
+    type: "fill",
+    ...common,
+    paint: { "fill-color": fillColor, "fill-opacity": 0.35 },
+  });
+  map.addLayer({
+    id: `line:${id}`,
+    type: "line",
+    ...common,
+    paint: { "line-color": "#1f2937", "line-width": 1 },
+  });
+}
+
 /** Popup body built with DOM nodes so property values are never parsed as HTML. */
 function propsTable(props: Record<string, unknown>): HTMLTableElement {
   const table = document.createElement("table");
@@ -94,7 +139,7 @@ export function App() {
   const mapRef = useRef<MlMap | null>(null);
   const [layers, setLayers] = useState<Layer[]>([]);
   /** null = not chosen yet, so the default level is shown. */
-  const [chosenLevel, setLevel] = useState<number | null>(null);
+  const [chosenLevel, setLevel] = useState<number | null>(params.level);
   const [errors, setErrors] = useState<string[]>([]);
   const addError = useCallback(
     (msg: string) => setErrors((es) => [...es, msg]),
@@ -123,24 +168,47 @@ export function App() {
         data: dec.data,
         attribution,
       });
-      map.addLayer({
-        id: `fill:${id}`,
-        type: "fill",
-        source: srcId(id),
-        paint: { "fill-color": ["get", "_color"], "fill-opacity": 0.35 },
-      });
-      map.addLayer({
-        id: `line:${id}`,
-        type: "line",
-        source: srcId(id),
-        paint: { "line-color": "#1f2937", "line-width": 1 },
-      });
+      addStyleLayers(map, id, ["get", "_color"]);
     }
     const b = bounds(dec.data);
-    if (b) map.fitBounds(b, { padding: 40, duration: 0 });
+    if (b && !keepCamera) map.fitBounds(b, { padding: 40, duration: 0 });
     setLayers((ls) => [
       ...ls.filter((l) => l.id !== id),
-      { id, visible: true, ...dec },
+      {
+        id,
+        visible: true,
+        levels: dec.levels,
+        note: `${dec.data.features.length} features`,
+      },
+    ]);
+  }, []);
+
+  /** A PMTiles archive at `url`, read by range requests through the pmtiles protocol. */
+  const addPmtilesLayer = useCallback(async (id: string, url: string) => {
+    const map = mapRef.current;
+    if (!map || map.getSource(srcId(id))) return;
+    const archive = new PMTiles(url);
+    pmtilesProtocol.add(archive);
+    const header = await archive.getHeader();
+    const info = pmtilesInfo(header, await archive.getMetadata());
+    map.addSource(srcId(id), {
+      type: "vector",
+      url: `pmtiles://${url}`,
+      // "" not undefined: MapLibre would otherwise fall back to the archive's own,
+      // unescaped `attribution` HTML from the TileJSON.
+      attribution: info.attribution ?? "",
+    });
+    addStyleLayers(map, id, colorExpression(), info.sourceLayer);
+    if (!keepCamera) map.fitBounds(info.bounds, { padding: 40, duration: 0 });
+    setLayers((ls) => [
+      ...ls.filter((l) => l.id !== id),
+      {
+        id,
+        visible: true,
+        levels: info.levels,
+        levelFromZoom: info.levelFromZoom,
+        note: `PMTiles z${header.minZoom}–${header.maxZoom}`,
+      },
     ]);
   }, []);
 
@@ -151,6 +219,7 @@ export function App() {
       style: BASE_STYLE,
       center: [139.2, 35.5],
       zoom: 8,
+      hash: true,
     });
     map.addControl(new NavigationControl(), "top-right");
     map.addControl(new ScaleControl(), "bottom-right");
@@ -182,8 +251,17 @@ export function App() {
         return;
       }
       // Each file on its own: a half-written or invalid file must not hide the rest.
+      const wanted = params.layers;
       for (const { id } of list) {
+        if (wanted && !wanted.includes(id)) continue;
         try {
+          if (isPmtiles(id)) {
+            await addPmtilesLayer(
+              id,
+              new URL(`/${layerPath(id)}`, window.location.href).href,
+            );
+            continue;
+          }
           const res = await fetch(`/${layerPath(id)}`);
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
           addLayer(id, await res.json());
@@ -193,12 +271,18 @@ export function App() {
       }
     });
     return () => map.remove();
-  }, [addLayer, addError]);
+  }, [addLayer, addPmtilesLayer, addError]);
 
   const allLevels = [...new Set(layers.flatMap((l) => l.levels))].sort(
     (a, b) => a - b,
   );
   const level = chosenLevel ?? defaultLevel(allLevels);
+  // PMTiles drop deeper levels at low zoom (level_minzoom), so say where they appear.
+  const levelFrom =
+    level === null
+      ? undefined
+      : layers.find((l) => l.visible && l.levelFromZoom?.[level])
+          ?.levelFromZoom?.[level];
 
   // Visibility and level view: fill the selected level, ancestors as thick lines.
   useEffect(() => {
@@ -251,8 +335,9 @@ export function App() {
         )}
         {layers.length === 0 && import.meta.env.DEV && (
           <p className="hint">
-            <code>out/</code> か <code>pkgs/*/out/</code> に *.geojson
-            を置いて再読み込みするか、ここへドロップしてください。
+            <code>out/</code> か <code>pkgs/*/out/</code> に *.geojson か
+            *.pmtiles を置いて再読み込みしてください。GeoJSON
+            はここへドロップしても表示できます。
           </p>
         )}
         <ul>
@@ -271,7 +356,7 @@ export function App() {
                   }
                 />
                 {l.id}
-                <span className="count">{l.data.features.length} features</span>
+                <span className="count">{l.note}</span>
               </label>
             </li>
           ))}
@@ -290,6 +375,11 @@ export function App() {
               ))}
             </select>
           </label>
+        )}
+        {levelFrom !== undefined && (
+          <p className="hint">
+            PMTiles の level {level} はズーム {levelFrom} 以上で表示されます。
+          </p>
         )}
         {errors.map((e) => (
           <p key={e} className="error">

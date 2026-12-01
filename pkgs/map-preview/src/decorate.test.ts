@@ -1,12 +1,19 @@
+import {
+  Color,
+  createExpression,
+  latest,
+} from "@maplibre/maplibre-gl-style-spec";
 import type { FeatureCollection } from "geojson";
 import { describe, expect, it } from "vitest";
 import {
   attributionFor,
   CHILD_LINE_WIDTH,
+  colorExpression,
   colorFor,
   decorate,
   defaultLevel,
   displayProps,
+  HASH_LENGTH,
   levelView,
   PARENT_LINE_WIDTH,
 } from "./decorate";
@@ -36,6 +43,35 @@ describe("colorFor", () => {
     );
     const buckets = new Set(hues.map((h) => Math.floor(h / 30)));
     expect(buckets.size).toBeGreaterThanOrEqual(6);
+  });
+});
+
+describe("colorExpression", () => {
+  it("gives the same colour as colorFor for every kind of id", () => {
+    const parsed = createExpression(
+      colorExpression(),
+      "fill-color",
+      latest.paint_fill["fill-color"] as Parameters<typeof createExpression>[2],
+    );
+    if (parsed.result !== "success")
+      throw new Error(JSON.stringify(parsed.value));
+    const ids = [
+      "n24e123-001",
+      "n35e139-002-35",
+      "n35e139-002-36",
+      "sagami-1",
+      "",
+      "流域-1",
+      "x".repeat(HASH_LENGTH + 5),
+    ];
+    for (const id of ids) {
+      const got = parsed.value.evaluate({ zoom: 8 }, {
+        type: "Polygon",
+        properties: { watershed_id: id },
+      } as never) as Color;
+      const want = Color.parse(colorFor(id)) as Color;
+      expect(got.toString(), id).toBe(want.toString());
+    }
   });
 });
 

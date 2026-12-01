@@ -3,16 +3,34 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
 import { defineConfig, loadEnv, type Plugin } from "vite";
-import { findLayers, resolveLayer } from "./server/layers";
+import {
+  contentTypeFor,
+  findLayers,
+  type LayerEntry,
+  parseRange,
+  resolveLayer,
+} from "./server/layers";
+import {
+  loadRelease,
+  ReleaseMismatchError,
+  type ReleasePin,
+  releaseLayerId,
+  releaseUrl,
+} from "./server/release";
 import { INDEX_FILE, LAYER_INDEX, LAYERS_BASE } from "./src/layerUrls";
 
 const pkgDir = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(pkgDir, "../..");
+const releasePin: ReleasePin = JSON.parse(
+  fs.readFileSync(path.join(pkgDir, "release.json"), "utf8"),
+);
 
 /**
  * Layers at `/__layers/index.json` (list) and `/__layers/<id>` (file).
- * Dev: served live from the repo, local scratch outputs included.
- * Build: written into dist/ for a static host, published data/watersheds/ only.
+ * Dev: served live from the repo (with HTTP Range, which PMTiles needs), local
+ * scratch outputs included.
+ * Build: written into dist/ for a static host: published data/watersheds/
+ * GeoJSON plus the release asset pinned in release.json.
  */
 function layers(): Plugin {
   return {
@@ -40,17 +58,31 @@ function layers(): Plugin {
           res.end("not found");
           return;
         }
-        res.setHeader("content-type", "application/geo+json");
-        fs.createReadStream(file).pipe(res);
+        const size = fs.statSync(file).size;
+        const range = parseRange(req.headers.range, size);
+        res.setHeader("content-type", contentTypeFor(id));
+        res.setHeader("accept-ranges", "bytes");
+        if (range === "unsatisfiable") {
+          res.statusCode = 416;
+          res.setHeader("content-range", `bytes */${size}`);
+          res.end();
+          return;
+        }
+        const { start, end } = range ?? { start: 0, end: size - 1 };
+        if (range) {
+          res.statusCode = 206;
+          res.setHeader("content-range", `bytes ${start}-${end}/${size}`);
+        }
+        res.setHeader("content-length", String(end - start + 1));
+        if (req.method === "HEAD" || size === 0) {
+          res.end();
+          return;
+        }
+        fs.createReadStream(file, { start, end }).pipe(res);
       });
     },
-    generateBundle() {
-      const list = findLayers(repoRoot);
-      this.emitFile({
-        type: "asset",
-        fileName: LAYER_INDEX,
-        source: JSON.stringify(list),
-      });
+    async generateBundle() {
+      const list: LayerEntry[] = findLayers(repoRoot);
       for (const { id } of list) {
         this.emitFile({
           type: "asset",
@@ -59,8 +91,44 @@ function layers(): Plugin {
           source: fs.readFileSync(path.join(repoRoot, id)),
         });
       }
+      const release = await releaseAsset();
+      if (release) {
+        const id = releaseLayerId(releasePin);
+        list.push({ id, bytes: release.byteLength });
+        this.emitFile({
+          type: "asset",
+          fileName: `${LAYERS_BASE}/${id}`,
+          source: release,
+        });
+      }
+      this.emitFile({
+        type: "asset",
+        fileName: LAYER_INDEX,
+        source: JSON.stringify(list),
+      });
     },
   };
+}
+
+/**
+ * The pinned release asset (cached under node_modules/.cache). Bytes that do
+ * not match release.json fail every build. A failed download fails a Vercel
+ * build; elsewhere (local, CI) the build goes on without the layer, so CI does
+ * not depend on the network.
+ */
+async function releaseAsset(): Promise<Buffer | null> {
+  try {
+    return await loadRelease(
+      releasePin,
+      path.join(pkgDir, "node_modules/.cache/map-preview"),
+    );
+  } catch (e) {
+    const msg = `release asset ${releaseUrl(releasePin)} (release.json): ${String(e)}`;
+    if (process.env.VERCEL || e instanceof ReleaseMismatchError)
+      throw new Error(msg);
+    console.warn(`\n[map-preview] skipped ${msg}`);
+    return null;
+  }
 }
 
 export default defineConfig(({ command, mode }) => {

@@ -9,7 +9,7 @@ Python 3.12–3.13 + uv (pyflwdir, rasterio, fiona, numpy; pyarrow, shapely, map
 ## Commands (from the repo root)
 
 ```
-pnpm generate-watershed-polygon build:japan    # all of Japan → out/japan/ (local) + data/watersheds/japan/ (committed); one command, ~67 min, peak ~26 GB (one giant basin alone); `--memory-gb` caps the estimated total
+pnpm generate-watershed-polygon build:japan    # all of Japan → out/japan/ (local) + data/watersheds/japan/ (committed); one command, ~49 min on a 31 GB machine (2026-12-01; ~67 min with giants run alone), peak ~26 GB (利根川); `--memory-gb` caps the estimated total
 pnpm generate-watershed-polygon build:japan --tiles n35e139,n35e138 --workers 2   # regional run; the merge then keeps every tile found in out/japan/
 pnpm generate-watershed-polygon build:distribution   # out/japan/*.geojson → out/japan/dist/watersheds.{parquet,pmtiles} (local)
 pnpm generate-watershed-polygon verify         # ruff + pytest (no real data needed)

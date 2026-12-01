@@ -11,11 +11,12 @@ description: 自分が作った ryuiki-opendata の PR を 1 周チェックし�
 ## 1. 状態を取る
 
 ```bash
-gh pr view <n> --json state,isDraft,mergeable,mergeStateStatus,headRefName,reviewDecision
+gh pr view <n> --json state,isDraft,mergeable,mergeStateStatus,headRefName,baseRefName,reviewDecision
 ```
 
 - `MERGED` / `CLOSED` → 何もしない。**ループを止める**（`/loop` 中なら止める旨を報告して終える）。
 - このセッションの作業ブランチと `headRefName` が違うときは、その worktree に移ってから作業する。
+- `baseRefName` が `main` でない（重ねた PR）ときは、その base のブランチの PR を `gh pr list --head <base> --state all` で見る。merged なら `gh pr edit <n> --base main` で付け替える。GitHub は base のブランチを消さない限り付け替えないので、そのままマージすると main に入らない（#19 で起きた）。
 
 ## 2. Conflict
 

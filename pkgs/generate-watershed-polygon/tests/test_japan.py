@@ -21,10 +21,13 @@ from generate_watershed_polygon.japan import (
     Job,
     Unit,
     assign_ids,
+    estimate_mb,
     finish_tile,
     missing_pits,
+    next_task,
     plan_tile,
     process_tile,
+    run,
     run_job,
 )
 from generate_watershed_polygon.merge import merge
@@ -515,3 +518,40 @@ def test_every_unresolved_pit_is_resolved_whatever_the_target_tiles():
     scans = {"n35e139": Scan([(139.5, 35.5)]), "n43e141": Scan([(141.5, 43.5), (141.6, 43.6)])}
     known = {pit_key(141.5, 43.5): object()}
     assert missing_pits(scans, known) == [(139.5, 35.5), (141.6, 43.6)]
+
+
+def test_a_basin_job_is_estimated_from_its_upstream_area():
+    small = Job("n35e139", "coast_group", (139.5, 35.5), ("n35e139",))
+    giant = replace(small, kind="basin", upa_km2=15528.0)  # 利根川 took 25.8 GB
+    assert estimate_mb("n35e139") < estimate_mb(small) < 25_800 < estimate_mb(giant)
+
+
+def test_the_largest_ready_task_starts_first_when_it_fits():
+    # A 9 GB job is ready behind two tiles; 10 GB of a 20 GB budget are in use.
+    assert next_task([5, 9, 5], 10, 2, 20, 4) == 1
+    # It does not fit: wait instead of letting a tile jump ahead of it.
+    assert next_task([5, 12, 5], 10, 2, 20, 4) is None
+    # Bigger than the whole budget: it runs alone once nothing else does.
+    assert next_task([5, 30], 0, 0, 20, 4) == 1
+    # Ties keep the given order; the process count is a limit too.
+    assert next_task([5, 5], 0, 0, 20, 4) == 0
+    assert next_task([5], 5, 4, 100, 4) is None
+    assert next_task([], 0, 0, 20, 4) is None
+
+
+def test_run_schedules_tiles_and_jobs_and_matches_one_tile_at_a_time(tmp_path):
+    ctx = _cut_river(tmp_path)
+    # A budget below one estimate: every task runs alone, the deferred basin included.
+    summaries = run(ctx.raw_dir, ctx.ksj_dir, tmp_path / "par", 1, 0.0, None, 2, 1)
+    assert sorted(s["tile"] for s in summaries) == ["n35e137", "n35e138", "n35e139"]
+    assert next(s for s in summaries if s["tile"] == "n35e139")["grown"] == ["n35e139-001"]
+    process_tile("n35e139", ctx)
+
+    def rows(path):
+        with path.open() as f:
+            return [{k: v for k, v in r.items() if k != "generated_at"} for r in csv.DictReader(f)]
+
+    assert rows(tmp_path / "par" / "n35e139.csv") == rows(ctx.out_dir / "n35e139.csv")
+    # A large budget: tiles and the job overlap, with the same result.
+    run(ctx.raw_dir, ctx.ksj_dir, tmp_path / "wide", 1, 0.0, None, 3, 100_000)
+    assert rows(tmp_path / "wide" / "n35e139.csv") == rows(ctx.out_dir / "n35e139.csv")

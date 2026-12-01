@@ -1,7 +1,4 @@
-"""End to end on a tiny synthetic J-FlwDir tile (no real data needed)."""
-
-import csv
-import json
+"""One basin's units on a tiny synthetic J-FlwDir tile (no real data needed)."""
 
 import fiona
 import numpy as np
@@ -9,9 +6,10 @@ import pytest
 import rasterio
 from rasterio.transform import from_origin
 
-from generate_watershed_polygon.build import FIELDS, build, outlet_cell, write
+from generate_watershed_polygon.build import FIELDS, _basin, basin_features, outlet_cell
+from generate_watershed_polygon.depressions import DepressionInfo
+from generate_watershed_polygon.names import load_streams, w05_all_paths
 from generate_watershed_polygon.raster import cell_area_km2
-from generate_watershed_polygon.systems import RiverSystem
 
 RES = 1 / 3600  # J-FlwDir: 1 arc-second
 ORIGIN = (139.0, 35.01)
@@ -62,7 +60,7 @@ def raw(tmp_path):
 @pytest.fixture
 def names(tmp_path):
     """A W05-like Stream shapefile: one named line along the river row, one unnamed."""
-    d = tmp_path / "ksj" / "99"
+    d = tmp_path / "ksj" / "W05-08" / "99"
     d.mkdir(parents=True)
     y = ORIGIN[1] - 3.5 * RES  # river row (CORE row 2 + ring)
     schema = {"geometry": "LineString", "properties": {"W05_004": "str:12"}}
@@ -79,28 +77,48 @@ def names(tmp_path):
     return tmp_path / "ksj"
 
 
-def system():
-    return RiverSystem("toy", "テスト川", MOUTH, ("99",), 0.03, "test", tiles=("t",))
+def cell(r, c):
+    """Centre (lon, lat) of cell (r, c) of the padded grid."""
+    return ORIGIN[0] + (c + 0.5) * RES, ORIGIN[1] - (r + 0.5) * RES
+
+
+#: The depression (pit at CORE (0, 0)) spills from CORE (0, 1) over the rim at CORE (0, 2).
+DEPRESSION = DepressionInfo(*cell(1, 1), *cell(1, 2), *cell(1, 3), 20.0, False, 0.0)
+
+
+def basin(raw_dir):
+    return _basin(MOUTH, raw_dir, ("t",), [DEPRESSION])
+
+
+def features(raw_dir, ksj):
+    streams = load_streams(w05_all_paths(ksj))
+    return basin_features(basin(raw_dir), "toy", streams, 1, 0.0, "2026-01-01")
 
 
 def test_level1_covers_basin_and_joined_depression(raw, names):
     raw_dir, transform = raw
-    result = build(system(), raw_dir, names, depth=1, upa_min=0.0)
-    level1 = result.features[0]["properties"]
+    assert len(basin(raw_dir).joined) == 1
+    level1 = features(raw_dir, names)[0]["properties"]
     land = DIR != SEA
     expected = cell_area_km2(DIR.shape, transform)[land].sum()
     assert level1["watershed_id"] == "toy"
     assert level1["area_km2"] == pytest.approx(expected, abs=1e-3)
-    assert len(result.spills) == 1
     assert level1["outlet_lon"] == pytest.approx(MOUTH[0])
     assert level1["id_status"] == "provisional"
-    assert level1["name"] == "テスト川"
+    assert level1["name"] == "テスト本川"  # by its main stem
+
+
+def test_without_the_depression_table_the_depression_is_left_out(raw):
+    raw_dir, _ = raw
+    b = _basin(MOUTH, raw_dir, ("t",), [])
+    assert b.joined == [] and int(b.mask.sum()) == int((DIR != SEA).sum()) - 4
 
 
 def test_units_on_the_river_get_its_name_and_unnamed_is_ignored(raw, names):
     raw_dir, _ = raw
-    result = build(system(), raw_dir, names, depth=1, upa_min=0.0)
-    sub = [f["properties"]["name"] for f in result.features if f["properties"]["level"] == 2]
+    feats = features(raw_dir, names)
+    assert feats[0]["properties"]["name"] == "テスト本川"  # level 1 named by its main stem
+    sub = [f["properties"]["name"] for f in feats if f["properties"]["level"] == 2]
     assert sub and "名称不明" not in sub
     assert "テスト本川" in sub
 
@@ -112,32 +130,12 @@ def test_outlet_ignores_the_joined_depressions_own_upstream_area():
     assert outlet_cell(unit, main, upa) == (0, 2)
 
 
-def test_basin_touching_the_tile_edge_is_an_error(tmp_path, names):
-    transform = from_origin(ORIGIN[0], ORIGIN[1], RES, RES)
-    for kind, arr in {"dir": CORE, "upa": _upa(CORE), "elv": CORE_ELV}.items():
-        (tmp_path / kind).mkdir()
-        _write(tmp_path / kind / f"t_{kind}.tif", arr, transform)
-    mouth = (ORIGIN[0] + 6.5 * RES, ORIGIN[1] - 2.5 * RES)
-    s = RiverSystem("toy", "テスト川", mouth, ("99",), 1, "t", tiles=("t",))
-    with pytest.raises(ValueError, match="edge of tiles"):
-        build(s, tmp_path, names, depth=1, upa_min=0.0)
-
-
-def test_write_outputs_have_plan_fields_and_credit(raw, names, tmp_path):
+def test_features_have_plan_fields(raw, names):
     raw_dir, _ = raw
-    out = tmp_path / "out"
-    write(build(system(), raw_dir, names, depth=1, upa_min=0.0), out)
-    with (out / "watershed_ids.csv").open() as f:
-        assert csv.DictReader(f).fieldnames == FIELDS
-    gj = json.loads((out / "watersheds_toy.geojson").read_text())
-    assert gj["metadata"]["license"] == "CC BY 4.0"
-    assert "J-FlwDir" in gj["metadata"]["credit"]
-    assert all(set(f["properties"]) == set(FIELDS) for f in gj["features"])
+    assert all(list(f["properties"]) == FIELDS for f in features(raw_dir, names))
 
 
-def test_missing_inputs_fail_clearly(raw, names, tmp_path):
+def test_no_basin_at_the_mouth_is_an_error(raw):
     raw_dir, _ = raw
-    with pytest.raises(FileNotFoundError, match="W05"):
-        build(system(), raw_dir, tmp_path / "nope", depth=1, upa_min=0.0)
-    with pytest.raises(FileNotFoundError, match="J-FlwDir tiles not found"):
-        build(system(), tmp_path / "nope", names, depth=1, upa_min=0.0)
+    with pytest.raises(ValueError, match="no basin"):
+        _basin(cell(0, 0), raw_dir, ("t",), [])

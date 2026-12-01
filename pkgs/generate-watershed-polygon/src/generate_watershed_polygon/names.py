@@ -21,17 +21,6 @@ from rasterio.features import rasterize
 UNNAMED = "名称不明"
 
 
-def w05_paths(raw_dir: Path, prefectures: tuple[str, ...]) -> list[Path]:
-    paths = [raw_dir / p / f"W05-08_{p}-g_Stream.shp" for p in prefectures]
-    missing = [str(p) for p in paths if not p.exists()]
-    if missing:
-        raise FileNotFoundError(
-            "国土数値情報 河川 (W05) not found (see pkgs/generate-watershed-polygon/AGENTS.md): "
-            + ", ".join(missing)
-        )
-    return paths
-
-
 #: W05 attribute holding the river name, and the encoding of the .dbf (same in W05-06 to -09).
 NAME_FIELD = "W05_004"
 ENCODING = "cp932"

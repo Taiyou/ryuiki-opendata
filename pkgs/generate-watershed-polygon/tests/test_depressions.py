@@ -1,6 +1,6 @@
 import numpy as np
 
-from generate_watershed_polygon.depressions import joined_depressions, spill_point
+from generate_watershed_polygon.depressions import overflow, spill_point
 
 # Basin labels: 1 and 3 drain to the sea, 2 and 4 are depressions.
 LABELS = np.array(
@@ -35,10 +35,14 @@ def test_joins_only_depressions_that_spill_into_a_sea_basin():
     labels[1:3, 3] = 4  # depression 4 now touches depression 2 ...
     elv[1:3, 3] = 5  # ... and 2 overflows into it (max(12, 5) = 12 < 40)
     elv[1, 4] = 8  # 4 itself overflows into sea basin 3 (max(5, 8) = 8)
-    joined = joined_depressions(labels, elv, {2, 4})
-    assert [(s.pit, s.target) for s in joined] == [(4, 3)]
+    assert [
+        (s.target, closed) for s, closed in (overflow(labels, elv, p, {2, 4}) for p in (2, 4))
+    ] == [
+        (4, True),
+        (3, False),
+    ]
 
 
 def test_depression_spilling_directly_to_sea_basin_is_joined():
-    joined = joined_depressions(LABELS, ELV, {2, 4})
-    assert sorted((s.pit, s.target) for s in joined) == [(2, 1), (4, 3)]
+    spills = [overflow(LABELS, ELV, p, {2, 4}) for p in (2, 4)]
+    assert [(s.pit, s.target, closed) for s, closed in spills] == [(2, 1, False), (4, 3, False)]

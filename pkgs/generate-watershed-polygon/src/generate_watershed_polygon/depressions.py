@@ -71,10 +71,13 @@ def spill_point(labels: np.ndarray, elv: np.ndarray, label: int) -> Spill:
     return best
 
 
-def joined_depressions(labels: np.ndarray, elv: np.ndarray, pit_labels: set[int]) -> list[Spill]:
-    """Spills of the depressions that overflow directly into a sea-draining basin."""
-    spills = [spill_point(labels, elv, p) for p in sorted(pit_labels)]
-    return [s for s in spills if s.target not in pit_labels]
+def overflow(
+    labels: np.ndarray, elv: np.ndarray, label: int, pit_labels: set[int]
+) -> tuple[Spill, bool]:
+    """Spill of depression ``label``, and whether it is closed: it spills into another
+    depression (one of ``pit_labels``) rather than into a sea-draining basin."""
+    s = spill_point(labels, elv, label)
+    return s, s.target in pit_labels
 
 
 @dataclass(frozen=True)

@@ -9,7 +9,7 @@ Guidance for coding agents (Claude Code, Codex, Copilot, ...) working in this re
 The **factory** for 流域オープンデータカタログ (watershed open-data catalog). Read the plans before working:
 
 - `docs/proposal.md` — the whole project: watershed IDs → catalog (KUKAN) → MCP/API. The catalog itself (KUKAN) is run as-is and is **not** in this repo.
-- `docs/watershed-map-plan.md` — the first deliverable: open nested watershed polygons + permanent IDs (Pfafstetter), computed from J-FlwDir, starting with the 相模川 system.
+- `docs/watershed-map-plan.md` — the first deliverable: open nested watershed polygons + permanent IDs (Pfafstetter), computed from J-FlwDir for all of Japan (prototyped on the 相模川 system).
 
 When a plan and a request disagree, ask before implementing. Update the plan in the same PR when a decision changes it.
 
@@ -88,7 +88,7 @@ Stop and ask when: the same check fails 3 times for different reasons, the fix n
 Each workspace package has its own `AGENTS.md`. **Read the relevant one before working in a package.** Add each new package here as `` `pkgs/<name>/AGENTS.md` — <one line> ``.
 
 - `pkgs/map-preview/AGENTS.md` — Vite + React + MapLibre viewer that overlays watershed GeoJSON outputs on a MapTiler base map; local dev, or a static Vercel deploy of `data/watersheds/`
-- `pkgs/generate-watershed-polygon/AGENTS.md` — Python/uv pipeline: J-FlwDir → nested watershed polygons + provisional IDs (相模川 first)
+- `pkgs/generate-watershed-polygon/AGENTS.md` — Python/uv pipeline: J-FlwDir → nested watershed polygons + provisional IDs for all of Japan, and GeoParquet/PMTiles
 
 ## Monorepo layout
 
@@ -97,7 +97,7 @@ pnpm workspace (`pnpm-workspace.yaml` → `pkgs/*`). Node 24 (`.nvmrc`), `pnpm@1
 ```
 pnpm <alias> <script>     # → pkgs/<name>   (aliases are added with each package)
 pnpm map-preview dev      # → pkgs/map-preview: http://localhost:5174
-pnpm generate-watershed-polygon build:sagami   # → data/watersheds/sagami/
+pnpm generate-watershed-polygon build:japan    # → data/watersheds/japan/ (+ local out/japan/)
 pnpm verify               # = scripts/verify.sh
 ```
 

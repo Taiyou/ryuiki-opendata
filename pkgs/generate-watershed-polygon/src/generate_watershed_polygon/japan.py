@@ -43,7 +43,7 @@ from .build import (
     unit_properties,
 )
 from .components import TileScan, scan_tile, system_flags
-from .depressions import DepressionInfo, pit_key, spill_point
+from .depressions import DepressionInfo, overflow, pit_key
 from .names import StreamIndex, load_streams, w05_all_paths
 from .raster import (
     SOURCE_VERSION,
@@ -54,7 +54,6 @@ from .raster import (
     tile_of,
     tiles_to_add,
 )
-from .systems import RiverSystem
 
 #: Level-1 threshold: a mouth with at least this upstream area is a river system [km2].
 SYSTEM_MIN_KM2 = 10.0
@@ -125,11 +124,6 @@ def _mask_bounds(transform: Affine, mask: np.ndarray) -> tuple[float, float, flo
 # -- units ----------------------------------------------------------------------------
 
 
-def _probe(lonlat: tuple[float, float]) -> RiverSystem:
-    """Stand-in for a RiverSystem whose mouth is an exact cell."""
-    return RiverSystem("probe", "", lonlat, (), 0.0, "")
-
-
 @dataclass(frozen=True)
 class Job:
     """A unit cut by the 3×3 mosaic. Growing it takes the memory of a few tiles up to ~27 GB
@@ -176,7 +170,7 @@ def _basin_unit(
 
 
 def _grown_basin(ctx: Ctx, job: Job, warnings: list[str]) -> Unit:
-    b = grow_basin(_probe(job.seed), ctx.raw_dir, job.start, exact=True, depressions=ctx.deps)
+    b = grow_basin(job.seed, ctx.raw_dir, job.start, ctx.deps)
     streams = Names(ctx.ksj_dir, None).near(_mask_bounds(b.transform, b.mask))
     feats = basin_features(b, "~0~", None, streams, ctx.depth, ctx.upa_min, ctx.generated_at)
     r, c = rowcol(b.transform, *job.seed)
@@ -471,7 +465,7 @@ def resolve_depression(raw_dir: Path, pit: tuple[float, float]) -> DepressionInf
     area = float(cell_area_km2(labels.shape, tr)[inside].sum())
     cx, cy = tr @ (float(cc.mean()) + 0.5, float(rr.mean()) + 0.5)
     try:
-        s = spill_point(labels, elv, label)
+        s, closed = overflow(labels, elv, label, pit_labels)
     except ValueError:  # no neighbouring basin at all
         return DepressionInfo(*pit, *pit, *pit, 0.0, True, area, cx, cy)
     return DepressionInfo(
@@ -479,7 +473,7 @@ def resolve_depression(raw_dir: Path, pit: tuple[float, float]) -> DepressionInf
         *xy(tr, s.in_row, s.in_col),
         *xy(tr, s.row, s.col),
         s.height,
-        s.target in pit_labels,
+        closed,
         area,
         cx,
         cy,

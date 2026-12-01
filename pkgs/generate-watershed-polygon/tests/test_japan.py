@@ -552,3 +552,6 @@ def test_run_schedules_tiles_and_jobs_and_matches_one_tile_at_a_time(tmp_path):
             return [{k: v for k, v in r.items() if k != "generated_at"} for r in csv.DictReader(f)]
 
     assert rows(tmp_path / "par" / "n35e139.csv") == rows(ctx.out_dir / "n35e139.csv")
+    # A large budget: tiles and the job overlap, with the same result.
+    run(ctx.raw_dir, ctx.ksj_dir, tmp_path / "wide", 1, 0.0, None, 3, 100_000)
+    assert rows(tmp_path / "wide" / "n35e139.csv") == rows(ctx.out_dir / "n35e139.csv")

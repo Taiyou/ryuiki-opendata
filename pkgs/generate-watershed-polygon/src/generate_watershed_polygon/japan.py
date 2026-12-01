@@ -59,7 +59,9 @@ from .raster import (
 SYSTEM_MIN_KM2 = 10.0
 #: Memory estimates for scheduling (``estimate_mb``). A tile's 3×3 mosaic peaks at 5.1 GB
 #: (measured). A grown basin took 1.2–1.7 MB per km² of its area (天竜川 6.2 GB … 利根川 25.8 GB
-#: in the 2026-12-01 run), so 1.8 leaves a margin; a grown group or island starts at the 3×3.
+#: in the 2026-12-01 run), so 1.8 leaves a margin. Other jobs (coast groups, islands, closed
+#: depressions) get the floor: they start from the 3×3 mosaic and none grew far in that run.
+#: The parent process (pending tiles' polygons) is not in the budget; hence the 85% default.
 TILE_MB = 5500
 JOB_MIN_MB = 6000
 JOB_MB_PER_KM2 = 1.8
@@ -564,6 +566,7 @@ def _schedule(ctx: Ctx, todo: list[str], workers: int, budget_mb: int) -> list[d
                 r = fut.result()
                 if isinstance(task, str):
                     if isinstance(r, Partial):
+                        assert len(set(r.jobs)) == len(r.jobs), f"{task}: duplicate jobs"
                         partials[task], built[task], peak[task] = r, {}, r.peak_mb
                         ready += r.jobs
                         print(f"{task}: {len(r.jobs)} deferred units", flush=True)
@@ -583,6 +586,8 @@ def _schedule(ctx: Ctx, todo: list[str], workers: int, budget_mb: int) -> list[d
                     r = finish_tile(ctx, p, [built[tile][j] for j in p.jobs], peak[tile])
                 results.append(r)
                 _report(len(results), len(todo), r)
+    unfinished = set(todo) - {r["tile"] for r in results}
+    assert not unfinished, f"tiles never finished: {sorted(unfinished)}"
     return results
 
 

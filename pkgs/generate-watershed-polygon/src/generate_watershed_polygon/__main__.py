@@ -4,11 +4,16 @@ Build all of Japan, or the distribution files of the nationwide run.
 """
 
 import argparse
+import os
 from pathlib import Path
 
 PKG_DIR = Path(__file__).resolve().parents[2]
 REPO_ROOT = PKG_DIR.parents[1]
 SRC_DIR = Path(__file__).resolve().parent
+
+
+def _physical_gb() -> float:
+    return os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 1024**3
 
 
 def main() -> None:
@@ -25,6 +30,12 @@ def main() -> None:
     j.add_argument("--local", type=Path, default=PKG_DIR / "out/japan", help="per-tile results")
     j.add_argument("--tiles", help="comma-separated centre tiles, e.g. n35e139,n35e138")
     j.add_argument("--workers", type=int, default=4, help="processes (~5 GB each at peak)")
+    j.add_argument(
+        "--memory-gb",
+        type=float,
+        default=round(0.85 * _physical_gb(), 1),
+        help="estimated memory the processes may use together (default: 85%% of RAM)",
+    )
     j.add_argument("--merge-only", action="store_true", help="only merge existing tile results")
     d = p.add_argument_group("distribution")
     d.add_argument("--dist", type=Path, help="output directory (default: <--local>/dist)")
@@ -44,7 +55,10 @@ def run_japan(args: argparse.Namespace) -> None:
 
     if not args.merge_only:
         tiles = args.tiles.split(",") if args.tiles else None
-        run(args.raw, args.ksj, args.local, args.depth, args.upa_min, tiles, args.workers)
+        run(
+            args.raw, args.ksj, args.local, args.depth, args.upa_min, tiles, args.workers,
+            round(args.memory_gb * 1024),
+        )  # fmt: skip
     out = args.out / "japan"
     meta = merge(args.local, out, SRC_DIR / "class_a_systems.csv", SRC_DIR / "class_a_notes.csv")
     print(f"wrote {out}: {meta['counts']} area {meta['area']}")

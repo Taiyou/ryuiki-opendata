@@ -10,9 +10,10 @@
 
 ## 方針
 
-- **入口はエージェントを問わない。** 中身は1つのTypeScriptパッケージ（`pkgs/catalog-factory`）にまとめ、入口を2つ出す
-  - CLI：Claude Code・Codexなどのコーディングエージェントと、人と、定期実行から呼ぶ
-  - MCP：Claude Chat・CoworkなどのMCPクライアントから呼ぶ
+- **入口はMCPだけにする。** 中身は1つのTypeScriptパッケージ（`pkgs/catalog-factory`）にまとめ、MCPサーバーとして出す。MCPならClaude Code・Codex・Claude Chat・Coworkのどれからも呼べるので、エージェントを問わない。CLIは作らない（入口が2つあると、同じ機能を2回作って保つことになる）
+  - 手元のエージェントからは、stdioで起動して使う
+  - Claude ChatのWeb版などからは、サーバーに置いたMCP（HTTP）を使う
+  - 定期実行とテストは、MCPを通さずコアの関数を直接呼ぶ
 - **判断はエージェント、決まった処理はツールが受け持つ。** 探す・読む・題名や説明を書くのは呼び出し側のエージェントの仕事にする。流域の判定、切り出し、流域タグ、検査、KUKANへの書き込みはツールが行う。ツールの中でLLMは呼ばない。どのエージェントから呼んでも同じ結果になるようにするため
 - **検証ゲートはKUKANの下書きにする。** ファクトリーは非公開の下書きを作るところまで行い、人がKUKANの画面で確かめて公開する。ファクトリーに公開の機能は持たせない。Gitを使えない人でもファクトリーを回せるようにするため（企画書の「GitHubのPRで回す」から変更）
 - **派生データはKUKANに直接アップロードする。** Gitにもリリースにも置かない。下書きのうちに取り直したものは、KUKANのリソースの版として積む
@@ -72,8 +73,7 @@ pkgs/catalog-factory/
   src/core/       流域の取得、切り出し（DuckDB spatial）、流域タグ、検査
   src/kukan/      KUKANのRESTクライアント（下書き・アップロード・重複の判定）
   src/recipes/    データ種ごとのレシピ（ksj-dam、gbif、…）
-  src/cli.ts      CLIの入口
-  src/mcp.ts      MCPの入口
+  src/mcp/        MCPの入口（stdioとHTTP）
 ```
 
 - 流域IDと祖先は、`pkgs/watershed-api`のサービスで引く
@@ -81,15 +81,17 @@ pkgs/catalog-factory/
 - 切り出しは、Node/TSの方針（[AGENTS.md](../AGENTS.md)）に合わせてDuckDBのspatial拡張で行う。Pythonは使わない
 - レシピは「元データの取得 → 流域で切り出す → ファイルとメタデータの下書きを返す」を実装する。KUKANへの書き込みと検査はコアが共通で受け持つ
 
-CLI：
+MCPのツール：
 
-```
-catalog-factory recipes                                  # レシピの一覧
-catalog-factory harvest --watershed <ID> --recipe <名前> --dry-run   # 作る予定の内容を出す
-catalog-factory harvest --watershed <ID> --recipe <名前>             # 下書きを作る・更新する
-```
+| ツール                  | 内容                                                                                                   |
+| ----------------------- | ------------------------------------------------------------------------------------------------------ |
+| `list_recipes`          | レシピの一覧                                                                                           |
+| `plan_harvest`          | 流域とレシピを指定して、作る予定の内容を返す（KUKANには書かない）                                      |
+| `harvest`               | 下書きを作る・更新する。時間のかかるもの（GBIFのダウンロードは数分かかる）は、受け付けて実行のIDを返す |
+| `get_harvest_status`    | 実行の進み具合と結果（下書きのURL）を返す                                                              |
+| `update_draft_metadata` | エージェントが書いた題名・説明・列の説明を下書きに入れる                                               |
 
-MCPのツール：`list_recipes`、`plan_harvest`（dry-run）、`harvest`、`update_draft_metadata`。公開のツールは置かない。KUKANのAPIトークンはサーバーの環境変数で持ち、ツールの入出力に出さない。
+公開のツールは置かない。KUKANのAPIトークンはサーバーの環境変数で持ち、ツールの入出力に出さない。ファイルは利用者から受け取らず、ツールが元データを取得して作るので、サーバーに置いても手元のファイルは要らない。
 
 ## 登録の流れ
 
@@ -116,11 +118,11 @@ MCPのツール：`list_recipes`、`plan_harvest`（dry-run）、`harvest`、`up
 
 ## 進め方
 
-| issue                                                        | 内容                                           | 完了の条件                                                         |
-| ------------------------------------------------------------ | ---------------------------------------------- | ------------------------------------------------------------------ |
-| [#31](https://github.com/yu23ki14/ryuiki-opendata/issues/31) | パッケージの骨格と、国土数値情報のダムのレシピ | ローカルのKUKANに相模川のダムの下書きができ、2回実行しても増えない |
-| [#32](https://github.com/yu23ki14/ryuiki-opendata/issues/32) | GBIFのレシピ                                   | NCの記録を除いた出現記録の下書きができ、DOIが出典に入る            |
-| [#33](https://github.com/yu23ki14/ryuiki-opendata/issues/33) | MCPの入口                                      | Chat・CoworkなどのMCPクライアントから下書きを作れる                |
+| issue                                                        | 内容                                                     | 完了の条件                                                         |
+| ------------------------------------------------------------ | -------------------------------------------------------- | ------------------------------------------------------------------ |
+| [#31](https://github.com/yu23ki14/ryuiki-opendata/issues/31) | パッケージの骨格、stdioのMCP、国土数値情報のダムのレシピ | ローカルのKUKANに相模川のダムの下書きができ、2回実行しても増えない |
+| [#32](https://github.com/yu23ki14/ryuiki-opendata/issues/32) | GBIFのレシピ                                             | NCの記録を除いた出現記録の下書きができ、DOIが出典に入る            |
+| [#33](https://github.com/yu23ki14/ryuiki-opendata/issues/33) | MCPをサーバーに置く                                      | Claude ChatのWeb版などから下書きを作れる。時間のかかる実行を待てる |
 
 本番のKUKANへの登録は、v1の流域ID（#8）が決まってから始める。
 

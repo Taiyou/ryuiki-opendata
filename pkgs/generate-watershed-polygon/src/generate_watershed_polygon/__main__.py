@@ -1,4 +1,7 @@
-"""python -m generate_watershed_polygon <system|japan> — build one river system, or all of Japan."""
+"""python -m generate_watershed_polygon <system|japan|distribution>.
+
+Build one river system, all of Japan, or the distribution files of the nationwide run.
+"""
 
 import argparse
 from pathlib import Path
@@ -13,7 +16,7 @@ SRC_DIR = Path(__file__).resolve().parent
 
 def main() -> None:
     p = argparse.ArgumentParser(prog="generate_watershed_polygon")
-    p.add_argument("system", choices=[*sorted(SYSTEMS), "japan"])
+    p.add_argument("system", choices=[*sorted(SYSTEMS), "japan", "distribution"])
     p.add_argument("--raw", type=Path, default=REPO_ROOT / "data/raw/jflwdir/v1.4")
     p.add_argument("--names", type=Path, default=REPO_ROOT / "data/raw/ksj/W05-08")
     # Published outputs are committed (AGENTS.md > Data and licenses).
@@ -27,10 +30,17 @@ def main() -> None:
     j.add_argument("--tiles", help="comma-separated centre tiles, e.g. n35e139,n35e138")
     j.add_argument("--workers", type=int, default=4, help="processes (~5 GB each at peak)")
     j.add_argument("--merge-only", action="store_true", help="only merge existing tile results")
+    d = p.add_argument_group("distribution")
+    d.add_argument("--dist", type=Path, help="output directory (default: <--local>/dist)")
     args = p.parse_args()
 
     if args.system == "japan":
         run_japan(args)
+        return
+    if args.system == "distribution":
+        from .distribution import package
+
+        package(args.local, args.dist or args.local / "dist")
         return
 
     result = build(SYSTEMS[args.system], args.raw, args.names, args.depth, args.upa_min)

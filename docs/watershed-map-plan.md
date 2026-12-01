@@ -128,6 +128,10 @@ pfaf, _ = flw.subbasins_pfafstetter(depth=3, uparea=upa, upa_min=1.0)  # 入れ�
   - 水系の名前を本川の多数決で付けると、淀川が「高時川」、庄内川が「土岐川」、信濃川（新潟側）が「刈谷田川」になる。第1階層の名前の付け方はマイルストーン3で決める
 - 計算：1 コマンドで約 67 分（4 並列）。3×3 に収まらない大河川（石狩川・利根川・信濃川・北上川など）は後回しにし、1 つずつモザイクを広げて計算する（最大 26 GB）。通常のタイルは 1 つあたり 3〜5 GB
 - 地図表示用の GeoJSON はタイルごとに `pkgs/generate-watershed-polygon/out/japan/`（コミットしない、合計約 630 MB）。コミットするのは ID の CSV・metadata.json・照合表
+- 配布用ファイルは `pnpm generate-watershed-polygon build:distribution` で、タイルごとの GeoJSON から `out/japan/dist/` に作る（コミットしない）
+  - `watersheds.parquet`（GeoParquet 1.1、経緯度 OGC:CRS84）：全 24,551 流域、属性はすべて。約 56 MB
+  - `watersheds.pmtiles`（ベクトルタイル、z4〜z12）：レイヤーは `watersheds` の 1 つで、`level` 属性で階層を分ける。第1階層は z4 から、第2階層は z6、第3階層は z7、第4階層は z8 から入る。属性は ID・親 ID・階層・名前・種類・面積だけ。約 38 MB（11,250 タイル、最大のタイルは gzip で 124 KB）。作るのに約 10 分、メモリは最大 3.4 GB
+  - どちらもクレジットとライセンス（CC BY 4.0）をファイルのメタデータに入れる。GitHub のリリースに載せるかどうかは人が決める
 - ID は暫定（`<タイル>-<連番>`）。マイルストーン3で決める
 
 ## 要確認・未決

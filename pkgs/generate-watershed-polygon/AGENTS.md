@@ -4,7 +4,7 @@ Computes the open watershed map (nested watershed polygons + IDs) from J-FlwDir.
 
 ## Stack
 
-Python 3.12–3.13 + uv (pyflwdir, rasterio, fiona, numpy). `requires-python` stops below 3.14 because fiona has no 3.14 wheel and CI has no GDAL to build it. Lint/format: ruff. Tests: pytest. Run everything through the root alias; the `package.json` scripts call `uv run`.
+Python 3.12–3.13 + uv (pyflwdir, rasterio, fiona, numpy; pyarrow, shapely, mapbox-vector-tile, pmtiles for the distribution files). `requires-python` stops below 3.14 because fiona has no 3.14 wheel and CI has no GDAL to build it. Lint/format: ruff. Tests: pytest. Run everything through the root alias; the `package.json` scripts call `uv run`.
 
 ## Commands (from the repo root)
 
@@ -12,6 +12,7 @@ Python 3.12–3.13 + uv (pyflwdir, rasterio, fiona, numpy). `requires-python` st
 pnpm generate-watershed-polygon build:sagami   # → data/watersheds/sagami/ (committed)
 pnpm generate-watershed-polygon build:japan    # all of Japan → out/japan/ (local) + data/watersheds/japan/ (committed); one command, ~67 min, peak ~26 GB (one giant basin alone)
 pnpm generate-watershed-polygon build:japan --tiles n35e139,n35e138 --workers 2   # regional run; the merge then keeps every tile found in out/japan/
+pnpm generate-watershed-polygon build:distribution   # out/japan/*.geojson → out/japan/dist/watersheds.{parquet,pmtiles} (local)
 pnpm generate-watershed-polygon verify         # ruff + pytest (no real data needed)
 pnpm map-preview dev                           # shows data/watersheds/ on OSM
 ```
@@ -45,6 +46,19 @@ Add dependencies with `uv add <name>` (dev: `uv add --dev`), run from this direc
 5. Outputs per tile in `out/japan/` (gitignored): `<tile>.geojson|csv|json`. `merge.py` rebuilds `data/watersheds/japan/{watershed_ids.csv,metadata.json,class_a_validation.csv}` from all tiles found there; `class_a.py` matches each 一級水系 to the nearest basin outlet within 5 km that reaches half the published area (else the largest nearby). `class_a_notes.csv` (code, cause, note, extra_mouths) holds researched causes; `extra_mouths` (`lon lat;…`, outlets not IDs, since IDs are provisional) adds the basins D8 split off (distributaries, estuary tributaries) into `combined_area_km2`. A stale extra mouth is an error, and a test requires a note on every row off by more than 5%.
 
 Memory: a 3×3 mosaic takes 1–5 GB per worker (measured max 5.1 GB), so `--workers` defaults to 4 (≈20 GB; 5 workers plus concurrent giants reached 31.6 GB and were OOM-killed). Deferred jobs run alone (up to ~27 GB).
+
+## Distribution files (`distribution.py`)
+
+`build:distribution` reads every `out/japan/<tile>.geojson` (one tile at a time) and writes `out/japan/dist/` (gitignored; `--local`/`--dist` to change):
+
+- `watersheds.parquet` — GeoParquet 1.1 (WKB, no `crs` = OGC:CRS84 lon/lat, `bbox` covering column), every unit with all `FIELDS`, one row group per tile; credit, licence, source URL/version and `id_status` in the file key-value metadata. Duplicate IDs or a different attribute list are errors.
+- `watersheds.pmtiles` — PMTiles v3, gzipped MVT, z4–z12, one layer `watersheds` with a `level` attribute (MapLibre: filter on `level`); a level enters at `LEVEL_MINZOOM` (1: z4, 2: z6, 3: z7, 4: z8). Tile attributes: `watershed_id`, `parent_id`, `level`, `name`, `kind`, `area_km2` (null/empty keys omitted). Geometries are simplified per zoom (0.5 px at 512 px) and snapped to the 4096 grid. Attribution (credit + CC BY 4.0) and the same credit fields are in the PMTiles metadata.
+
+Full run on the 2026-12-01 baseline (24,551 units): parquet 56 MB, pmtiles 38 MB (11,250 tiles, largest 124 KB gzipped); ~10 min (parquet ~2 min, z12 most of the rest), peak RSS 3.4 GB.
+
+Tool choice: pure Python wheels added with `uv add` (pyarrow, shapely, mapbox-vector-tile, pmtiles), so it runs wherever `uv sync` works. tippecanoe/ogr2ogr are not available, the GDAL in the fiona wheel has MVT/PMTiles but no Parquet driver, and fiona writes one layer per dataset with one zoom range, so per-level zoom ranges would need the GDAL CLI. MVT encoding is done by us in vectorised shapely (clip, grid snap, orientation); `mapbox_vector_tile` only serialises (its own quantisation is per point in Python).
+
+Publishing is a human decision (AGENTS.md > Escalate). To attach the files to a release, a human runs `gh release create <tag> pkgs/generate-watershed-polygon/out/japan/dist/watersheds.{parquet,pmtiles} --title ... --notes ...` (or `gh release upload <tag> ...` for an existing one), with the credit and the provisional-ID note in the release notes. Never commit the files.
 
 ## Invariants
 

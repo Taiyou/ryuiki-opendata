@@ -4,17 +4,19 @@ import csv
 
 import pytest
 
+from generate_watershed_polygon.build import FIELDS, OUTPUT_FIELDS
 from generate_watershed_polygon.codes import (
     AREA_TOLERANCE,
     MATCH_KM,
     Item,
     apply_codes,
     issue_ids,
+    longest_name,
     pick_system,
     read_ledger,
     write_retired,
 )
-from generate_watershed_polygon.merge import items_of, pfaf_of
+from generate_watershed_polygon.merge import items_of, official_names, pfaf_of, system_names
 
 
 def top(key, area, lon=139.3, lat=35.3, kind="basin", system=None, pref="14"):
@@ -181,23 +183,45 @@ def test_pfaf_of_refuses_other_key_formats():
             pfaf_of(key)
 
 
-def test_apply_codes():
-    id_map = {"t-001": ["830307", "1700.0"], "t-001-2": ["830307-2", 400.0]}
-    row = {"watershed_id": "t-001-2", "parent_id": "t-001", "area_km2": "400.0"}
-    row["id_status"] = "x"
-    assert apply_codes(row, id_map) == {
-        "watershed_id": "830307-2",
-        "parent_id": "830307",
-        "area_km2": "400.0",
-        "id_status": "provisional",
+def tile_row(key, parent, area, name="高時川", level=2):
+    return dict.fromkeys(FIELDS, "") | {
+        "watershed_id": key,
+        "parent_id": parent,
+        "level": level,
+        "name": name,
+        "area_km2": area,
+        "id_status": "x",
     }
-    top_row = {"watershed_id": "t-001", "parent_id": None, "area_km2": 1700.0, "id_status": ""}
-    assert apply_codes(top_row, id_map)["parent_id"] is None
+
+
+def test_apply_codes():
+    id_map = {
+        "t-001": ["860602", "1700.0", "860602", "", "淀川"],
+        "t-001-2": ["860602-2", 400.0, "860602", "2", None],
+    }
+    row = tile_row("t-001-2", "t-001", "400.0")
+    out = apply_codes(row, id_map)
+    assert list(out) == OUTPUT_FIELDS
+    assert out["watershed_id"] == "860602-2" and out["parent_id"] == "860602"
+    assert out["river_system_code"] == "860602" and out["pfafstetter"] == "2"
+    assert out["name"] == "高時川"  # no name in the map: the tile's main-stem name stays
+    assert out["id_status"] == "provisional"
+    top_out = apply_codes(tile_row("t-001", None, 1700.0, level=1), id_map)
+    assert top_out["parent_id"] is None and top_out["name"] == "淀川"
     with pytest.raises(ValueError, match="no issued code"):
         apply_codes({**row, "watershed_id": "t-002"}, id_map)
     # A map from other tile results: the same key names a unit of another area.
     with pytest.raises(ValueError, match="differs"):
         apply_codes({**row, "area_km2": "401.0"}, id_map)
+    # A map written before the CODE_FIELDS existed.
+    with pytest.raises(ValueError, match="older merge"):
+        apply_codes(row, {"t-001": ["860602", "1700.0"], "t-001-2": ["860602-2", 400.0]})
+
+
+def test_longest_name():
+    """A main river named differently along its course takes its dominant name."""
+    assert longest_name({"熊野川": 1.54, "川迫川": 0.01}) == "熊野川"
+    assert longest_name({"b": 1.0, "a": 1.0}) == "b"
 
 
 @pytest.mark.parametrize(
@@ -259,3 +283,34 @@ def test_items_of_tile_rows():
     top_item, sub_item = items_of(rows, {"n35e139-002": "830307"}, FakeLookup())
     assert (top_item.system, top_item.pref, top_item.parent_key) == ("830307", "14", None)
     assert (sub_item.pfaf, sub_item.parent_key, sub_item.pref) == ("25", "n35e139-002-2", None)
+
+
+class NamesLookup:
+    def system_name(self, system):
+        return {"140013": "境川", "830303": "利根川"}.get(system)
+
+
+def test_level1_named_after_its_system_only_when_holding_the_number_bare():
+    rows = [
+        {"watershed_id": k, "level": lvl}
+        for k, lvl in [("a", "1"), ("b", "1"), ("c", "1"), ("d", "1"), ("a-1", "2")]
+    ]
+    codes = {"a": "830303", "b": "830303.1", "c": "140013", "d": "1450001", "a-1": "830303-1"}
+    systems = {"a": "830303", "b": "830303", "c": "140013", "a-1": "830303"}
+    # Class A: the published name wins over W05's main river; others take W05's; a branch,
+    # a unit without a 水系 number and a sub-unit keep the tile's name (absent here).
+    official = {"830303": "利根川（公表）"}
+    names = system_names(rows, codes, systems, NamesLookup(), official)
+    assert names == {"a": "利根川（公表）", "c": "境川"}
+    assert system_names(rows, codes, systems, NamesLookup(), {}) == {"a": "利根川", "c": "境川"}
+
+
+def test_official_names_only_for_bare_class_a_numbers():
+    rows = [
+        {"watershed_id": "840403.1", "name": "信濃川"},
+        {"watershed_id": "830307", "name": "相模川"},
+        {"watershed_id": "140013", "name": "境川"},
+        {"watershed_id": "1450001", "name": "どこか"},
+        {"watershed_id": "", "name": "未検出"},
+    ]
+    assert official_names(rows) == {"830307": "相模川"}

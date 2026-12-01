@@ -12,7 +12,7 @@ from pathlib import Path
 
 from shapely.geometry import shape
 
-from .build import CREDIT, FIELDS, ID_STATUS, LICENSE, SOURCE_URL
+from .build import CREDIT, ID_STATUS, LICENSE, OUTPUT_FIELDS, SOURCE_URL
 from .class_a import match_class_a, read_notes, read_rows, write_validation
 from .codes import (
     ID_MAP,
@@ -135,13 +135,47 @@ def pfaf_of(key: str) -> str:
     return parts[2]
 
 
-def level1_polygons(local_dir: Path) -> Iterator[tuple[str, object]]:
-    """(tile key, shapely geometry) of every level-1 basin, one tile file at a time."""
+def basin_polygons(local_dir: Path) -> Iterator[tuple[str, object]]:
+    """(tile key, shapely geometry) of every basin unit (all levels), one tile file at a time."""
     for path in sorted(local_dir.glob(f"{TILE_STEM}.geojson")):
         for f in json.loads(path.read_text())["features"]:
             p = f["properties"]
-            if p["level"] == 1 and p["kind"] == "basin":
+            if p["kind"] == "basin":
                 yield p["watershed_id"], shape(f["geometry"])
+
+
+def system_names(
+    rows: list[dict], codes: dict[str, str], systems: dict[str, str | None], lookup, official
+) -> dict[str, str]:
+    """Level-1 tile key → the 水系's name, for the unit that took its 水系 number bare (not a
+    ``.1`` branch, which keeps its own main stem's name, e.g. 江戸川 in 利根川).
+
+    ``official`` maps a 水系 number to the published name of a 一級水系 (class A matching);
+    other 水系 take the name of their main river in W05 (``lookup.system_name``).
+    """
+    out = {}
+    for r in rows:
+        key = r["watershed_id"]
+        system = systems.get(key)
+        if r["level"] != "1" or not system or codes[key] != system:
+            continue
+        name = official.get(system) or lookup.system_name(system)
+        if name:
+            out[key] = name
+    return out
+
+
+def official_names(validation: list[dict]) -> dict[str, str]:
+    """水系 number → published name, from class A rows matched to a unit holding the number bare."""
+    return {
+        m["watershed_id"]: m["name"]
+        for m in validation
+        # 一級 numbers only (8R0Rnn): a class A system matched to a unit coded otherwise keeps
+        # that unit's own name.
+        if len(m["watershed_id"]) == 6
+        and m["watershed_id"].isdigit()
+        and m["watershed_id"][0] == "8"
+    }
 
 
 def items_of(rows: list[dict], systems: dict[str, str | None], lookup) -> list[Item]:
@@ -205,20 +239,43 @@ def merge(local_dir: Path, out_dir: Path, class_a_csv: Path, notes_csv: Path, lo
     ledger, retired = read_ledger(out_dir)
     if ledger:
         check_ledger_run(out_dir, meta["tiles_processed"])
-    systems = {key: lookup.system_of(poly) for key, poly in level1_polygons(local_dir)}
-    codes, gone = issue_ids(items_of(rows, systems, lookup), ledger, retired)
-    id_map = {r["watershed_id"]: [codes[r["watershed_id"]], r["area_km2"]] for r in rows}
+    systems = {key: lookup.system_of(poly) for key, poly in basin_polygons(local_dir)}
+    top = {r["watershed_id"] for r in rows if r["level"] == "1"}
+    codes, gone = issue_ids(
+        items_of(rows, {k: s for k, s in systems.items() if k in top}, lookup), ledger, retired
+    )
+
+    def id_map_of(names: dict[str, str]) -> dict[str, list]:
+        return {
+            (k := r["watershed_id"]): [
+                codes[k],
+                r["area_km2"],
+                systems.get(k) or "",
+                "" if k in top else pfaf_of(k),
+                names.get(k),
+            ]
+            for r in rows
+        }
+
+    # Class A names need the matching, which needs the codes: match once with the tiles' names.
+    official: dict[str, str] = {}
+    if class_a_csv.exists():
+        plain = id_map_of({})
+        coded = [apply_codes(r, plain) for r in rows if r["level"] == "1"]
+        official = official_names(match_class_a(read_rows(class_a_csv), coded))
+    id_map = id_map_of(system_names(rows, codes, systems, lookup, official))
     rows = sorted((apply_codes(r, id_map) for r in rows), key=lambda r: r["watershed_id"])
     for d in meta["closed_depressions"]:
         d["watershed_id"] = codes.get(d["watershed_id"])
-    meta["counts"]["level1_with_system_number"] = sum(1 for s in systems.values() if s)
+    meta["counts"]["level1_with_system_number"] = sum(1 for k in top if systems.get(k))
+    meta["counts"]["level1_named_after_system"] = sum(1 for k in top if id_map[k][4] is not None)
     meta["counts"]["retired"] = len(retired) + len(gone)
     out_dir.mkdir(parents=True, exist_ok=True)
     (local_dir / ID_MAP).write_text(json.dumps(id_map, indent=0) + "\n")
     write_retired(out_dir / "retired_ids.csv", retired, gone, rows[0]["generated_at"])
 
     with (out_dir / "watershed_ids.csv").open("w", newline="", encoding="utf-8") as f:
-        w = csv.DictWriter(f, fieldnames=FIELDS)
+        w = csv.DictWriter(f, fieldnames=OUTPUT_FIELDS)
         w.writeheader()
         w.writerows(rows)
 

@@ -12,7 +12,7 @@ import shapely
 from pmtiles.reader import MmapSource, Reader
 from pmtiles.tile import TileType
 
-from generate_watershed_polygon.build import CREDIT, FIELDS, LICENSE, SOURCE_URL
+from generate_watershed_polygon.build import CREDIT, LICENSE, OUTPUT_FIELDS, SOURCE_URL
 from generate_watershed_polygon.distribution import (
     LAYER,
     LEVEL_MINZOOM,
@@ -43,13 +43,14 @@ def unit(uid, parent, level, box, name="相模川", kind="basin", area=100.0):
     return {"type": "Feature", "geometry": geom, "properties": props}
 
 
-#: Tile key → [issued code, area_km2], as merge.py writes it to id_map.json.
+#: Tile key → [issued code, area_km2, river_system_code, pfafstetter, level-1 name], as merge.py
+#: writes it to id_map.json.
 CODES = {
-    "n35e139-001": ["830307", "1600.0"],
-    "n35e139-001-1": ["830307-1", "800.0"],
-    "n35e139-001-2": ["830307-2", "800.0"],
-    "n34e139-001": ["1470001", "100.0"],
-    "x-001": ["1470002", "100.0"],
+    "n35e139-001": ["830307", "1600.0", "830307", "", "相模川"],
+    "n35e139-001-1": ["830307-1", "800.0", "830307", "1", None],
+    "n35e139-001-2": ["830307-2", "800.0", "830307", "2", None],
+    "n34e139-001": ["1470001", "100.0", "", "", None],
+    "x-001": ["1470002", "100.0", "", "", None],
 }
 
 
@@ -87,7 +88,11 @@ def test_geoparquet_has_every_unit_and_attribute(local, tmp_path):
     assert stats["level1_area_km2"] == 1700.0
 
     table = pq.read_table(out)
-    assert table.column_names == [*FIELDS, "geometry", "bbox"]
+    assert table.column_names == [*OUTPUT_FIELDS, "geometry", "bbox"]
+    rows = {r["watershed_id"]: r for r in table.select(OUTPUT_FIELDS).to_pylist()}
+    assert rows["830307-2"]["river_system_code"] == "830307"
+    assert rows["830307-2"]["pfafstetter"] == "2"
+    assert rows["1470001"]["river_system_code"] == "" and rows["1470001"]["pfafstetter"] == ""
     assert table.num_rows == 4
     meta = pq.read_metadata(out).metadata
     assert meta[b"credit"].decode() == CREDIT

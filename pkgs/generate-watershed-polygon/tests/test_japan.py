@@ -317,6 +317,9 @@ class FakeLookup:
     def prefecture_of(self, lon, lat):
         return "14"
 
+    def system_name(self, system):
+        return "W05の本川名"
+
 
 def test_merge_combines_tiles_and_a_rerun_replaces_only_its_tile(single, tmp_path, monkeypatch):
     ctx, _ = single
@@ -349,11 +352,21 @@ def test_merge_combines_tiles_and_a_rerun_replaces_only_its_tile(single, tmp_pat
         ids = [r["watershed_id"] for r in csv.DictReader(f)]
     codes = json.loads((local / ID_MAP).read_text())
     # Every tile key of both tiles got its own code; no tile key is left in the table.
-    assert ids == sorted(ids) == sorted(c for c, _ in codes.values()) and len(set(ids)) == len(ids)
+    assert ids == sorted(ids) == sorted(c for c, *_ in codes.values()) and len(set(ids)) == len(ids)
     assert len(ids) == 2 * len(moved) and not any(i.startswith("n35") for i in ids)
     # n35e139 has polygons, so its basins carry the 水系 number (the largest bare, the rest
     # branches); n35e138 has no GeoJSON here, so its basins get 7-digit codes.
     assert sorted(c for c in ids if c.split(".")[0] == "830307") == ["830307", "830307.1"]
+    # Meaning lives in attributes: the 水系 number on every basin unit with a polygon, the
+    # Pfafstetter code on sub-units. The unit holding the number bare is named after the 水系
+    # (class A here, so the published name wins over W05's); a branch keeps its own name.
+    with (out / "watershed_ids.csv").open() as f:
+        table = {r["watershed_id"]: r for r in csv.DictReader(f)}
+    assert all(r["river_system_code"] == "830307" for i, r in table.items() if i[0] == "8")
+    assert all(r["pfafstetter"] == i.split("-")[1] for i, r in table.items() if "-" in i)
+    assert table["830307"]["name"] == "テスト川"
+    assert table["830307.1"]["name"] not in ("テスト川", "W05の本川名")
+    assert meta["counts"]["level1_named_after_system"] == 1
     assert (out / "retired_ids.csv").read_text().startswith("watershed_id,")
     assert meta["tiles_processed"] == ["n35e138", "n35e139"]
     assert meta["counts"]["level1_by_kind"] == {"basin": 4, "coast_group": 2, "island": 4}

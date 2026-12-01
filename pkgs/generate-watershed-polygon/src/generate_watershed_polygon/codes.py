@@ -29,15 +29,18 @@ import numpy as np
 import shapely
 from shapely.geometry import shape
 
-from .build import ID_STATUS
+from .build import ID_STATUS, OUTPUT_FIELDS
 from .class_a import haversine_km, read_rows
-from .names import ENCODING, w05_all_paths
+from .names import ENCODING, NAME_FIELD, UNNAMED, w05_all_paths
 
 #: Middle digit of a 7-digit code, by kind (自治体コードの 100・200・300 番台にあたる).
 KIND_DIGIT = {"basin": "5", "coast_group": "6", "island": "7"}
 KIND_ORDER = {"basin": 0, "coast_group": 1, "island": 2}
-#: W05 attribute holding the 6-digit 水系コード.
+#: W05 attributes holding the 6-digit 水系コード and the 10-digit 河川コード.
 SYSTEM_FIELD = "W05_001"
+RIVER_FIELD = "W05_002"
+#: 河川番号 of a 水系's main river (its name is the 水系's name; 河川コード仕様書).
+MAIN_RIVER_SUFFIX = "0001"
 #: W05's ``PP0000``: streams that belong to no 水系.
 NO_SYSTEM_SUFFIX = "0000"
 #: A 水系 number is used only when its streams make up at least this share of the W05 stream
@@ -62,9 +65,11 @@ LEDGER_FIELDS = [
     "outlet_lat",
 ]
 RETIRED_FIELDS = [*LEDGER_FIELDS, "retired_at"]
-#: Run-local tile key → [issued code, area_km2], written by the merge next to the tiles and
-#: read by distribution.py (the area catches a map left over from other tile results).
+#: Run-local tile key → [issued code, area_km2, river_system_code, pfafstetter, level-1 name or
+#: None (keep the tile's)], written by the merge next to the tiles and read by distribution.py
+#: (the area catches a map left over from other tile results).
 ID_MAP = "id_map.json"
+ID_MAP_ENTRY = 5
 
 
 @dataclass(frozen=True)
@@ -181,7 +186,8 @@ def issue_ids(
 
 
 def apply_codes(props: dict, codes: dict[str, list], where: object = "") -> dict:
-    """``props`` (a tile row or feature properties) with the issued codes and ``ID_STATUS``.
+    """``props`` (a tile row or feature properties, FIELDS) as OUTPUT_FIELDS: the issued codes,
+    the CODE_FIELDS, the level-1 name of the map if any, and ``ID_STATUS``.
 
     ``codes`` is the ID_MAP content; a key missing from it, or mapped from a unit of another
     area, means the map does not belong to these tile results.
@@ -193,10 +199,16 @@ def apply_codes(props: dict, codes: dict[str, list], where: object = "") -> dict
         if props[k] not in codes:
             raise ValueError(f"{where}: {props[k]} has no issued code (run the merge first)")
         out[k] = codes[props[k]][0]
-    if float(props["area_km2"]) != float(codes[props["watershed_id"]][1]):
+    entry = codes[props["watershed_id"]]
+    if len(entry) != ID_MAP_ENTRY:
+        raise ValueError(f"{where}: {ID_MAP} is from an older merge (run the merge again)")
+    if float(props["area_km2"]) != float(entry[1]):
         raise ValueError(f"{where}: {props['watershed_id']} differs from the merged unit")
+    out["river_system_code"], out["pfafstetter"] = entry[2], entry[3]
+    if entry[4] is not None:
+        out["name"] = entry[4]
     out["id_status"] = ID_STATUS
-    return out
+    return {k: out[k] for k in OUTPUT_FIELDS}
 
 
 # -- ledger files ------------------------------------------------------------------------------
@@ -235,6 +247,7 @@ class SystemLookup:
         if not paths:
             raise FileNotFoundError(f"no W05 stream shapefiles under {ksj_dir}")
         geoms, systems, prefs = [], [], []
+        main: dict[str, dict[str, float]] = {}  # 水系 number → main-river name → length
         for path in paths:
             pref = path.parent.name
             with fiona.open(path, encoding=ENCODING) as src:
@@ -242,9 +255,17 @@ class SystemLookup:
                     # A few W05 lines have a single vertex: no length, no direction.
                     if f.geometry is None or len(f.geometry["coordinates"]) < 2:
                         continue
-                    geoms.append(shape(f.geometry))
-                    systems.append(str(f["properties"][SYSTEM_FIELD] or ""))
+                    geom = shape(f.geometry)
+                    system = str(f["properties"][SYSTEM_FIELD] or "")
+                    geoms.append(geom)
+                    systems.append(system)
                     prefs.append(pref)
+                    river = str(f["properties"][RIVER_FIELD] or "")
+                    name = str(f["properties"][NAME_FIELD] or "").strip()
+                    if river == system + MAIN_RIVER_SUFFIX and name and name != UNNAMED:
+                        by = main.setdefault(system, {})
+                        by[name] = by.get(name, 0.0) + geom.length
+        self.names = {s: longest_name(by) for s, by in main.items()}
         lines = np.array(geoms, dtype=object)
         self.mid = shapely.line_interpolate_point(lines, 0.5, normalized=True)
         self.length = shapely.length(lines)
@@ -256,6 +277,10 @@ class SystemLookup:
         """The 水系 number of most of the stream length inside ``polygon`` (by midpoint)."""
         idx = self.tree.query(polygon, predicate="contains")
         return pick_system(self.system[idx], self.length[idx])
+
+    def system_name(self, system: str) -> str | None:
+        """The 水系's name: the name of its main river (河川番号 0001), if W05 has one."""
+        return self.names.get(system)
 
     def prefecture_of(self, lon: float, lat: float) -> str:
         """Prefecture of the W05 stream nearest to the point."""
@@ -275,3 +300,9 @@ def pick_system(systems: Sequence[str], lengths: Sequence[float]) -> str | None:
         return None
     best = max(by, key=lambda s: (by[s], s))
     return best if by[best] / total >= MIN_SHARE else None
+
+
+def longest_name(lengths: dict[str, float]) -> str:
+    """The name covering the most length (a main river named differently along its course,
+    e.g. 熊野川 vs 川迫川, takes its dominant name); ties by name."""
+    return max(lengths, key=lambda n: (lengths[n], n))

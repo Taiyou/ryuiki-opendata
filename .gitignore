@@ -29,3 +29,6 @@ __pycache__/
 
 # Build output
 **/dist/
+
+# Vercel Build Output (pnpm watershed-api build)
+.vercel

@@ -164,7 +164,7 @@ def _basin_unit(
         return Job(tile, "closed" if closed else "basin", lonlat, a.tiles)
     b = a.crop_basin(label, joined)
     streams = names.near(_mask_bounds(b.transform, b.mask))
-    feats = basin_features(b, placeholder, None, streams, ctx.depth, ctx.upa_min, ctx.generated_at)
+    feats = basin_features(b, placeholder, streams, ctx.depth, ctx.upa_min, ctx.generated_at)
     _upa_warning(lonlat, feats[0]["properties"]["area_km2"], float(a.pupa[label - 1]), warnings)
     return Unit("basin", feats, False, lonlat if closed else None)
 
@@ -172,7 +172,7 @@ def _basin_unit(
 def _grown_basin(ctx: Ctx, job: Job, warnings: list[str]) -> Unit:
     b = grow_basin(job.seed, ctx.raw_dir, job.start, ctx.deps)
     streams = Names(ctx.ksj_dir, None).near(_mask_bounds(b.transform, b.mask))
-    feats = basin_features(b, "~0~", None, streams, ctx.depth, ctx.upa_min, ctx.generated_at)
+    feats = basin_features(b, "~0~", streams, ctx.depth, ctx.upa_min, ctx.generated_at)
     r, c = rowcol(b.transform, *job.seed)
     _upa_warning(job.seed, feats[0]["properties"]["area_km2"], float(b.upa[r, c]), warnings)
     return Unit("basin", feats, True, job.seed if job.kind == "closed" else None)

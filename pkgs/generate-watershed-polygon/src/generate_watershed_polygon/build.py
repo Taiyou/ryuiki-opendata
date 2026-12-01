@@ -135,7 +135,6 @@ def unit_properties(
 def basin_features(
     b: _Basin,
     slug: str,
-    name: str | None,
     streams: list[tuple[dict, str]],
     depth: int,
     upa_min: float,
@@ -143,7 +142,7 @@ def basin_features(
 ) -> list[dict]:
     """Pfafstetter units of one basin (``b`` may be cropped to the basin's neighbourhood).
 
-    Level 1 is the whole basin, named ``name`` (None: by its main stem like any other unit).
+    Level 1 is the whole basin. Every unit is named by its main stem (``names.py``).
     """
     d8, upa, transform, labels = b.d8, b.upa, b.transform, b.labels
     main_label, joined, system_mask = b.main_label, b.joined, b.mask
@@ -166,10 +165,8 @@ def basin_features(
     features = []
     for unit, mask in units(slug, pfaf, depth):
         r, c = outlet_cell(mask, main, upa_c)
-        unit_name = name if unit.level == 1 else None
-        if unit_name is None:
-            stem = main_stem((r, c), mask & main, upstream)
-            unit_name = pick_name(stem, stream_raster, stream_names)
+        stem = main_stem((r, c), mask & main, upstream)
+        unit_name = pick_name(stem, stream_raster, stream_names)
         props = unit_properties(
             unit.watershed_id,
             unit.parent_id,

@@ -90,9 +90,9 @@ def basin(raw_dir):
     return _basin(MOUTH, raw_dir, ("t",), [DEPRESSION])
 
 
-def features(raw_dir, ksj, name="テスト川"):
+def features(raw_dir, ksj):
     streams = load_streams(w05_all_paths(ksj))
-    return basin_features(basin(raw_dir), "toy", name, streams, 1, 0.0, "2026-01-01")
+    return basin_features(basin(raw_dir), "toy", streams, 1, 0.0, "2026-01-01")
 
 
 def test_level1_covers_basin_and_joined_depression(raw, names):
@@ -105,7 +105,7 @@ def test_level1_covers_basin_and_joined_depression(raw, names):
     assert level1["area_km2"] == pytest.approx(expected, abs=1e-3)
     assert level1["outlet_lon"] == pytest.approx(MOUTH[0])
     assert level1["id_status"] == "provisional"
-    assert level1["name"] == "テスト川"
+    assert level1["name"] == "テスト本川"  # by its main stem
 
 
 def test_without_the_depression_table_the_depression_is_left_out(raw):
@@ -116,7 +116,7 @@ def test_without_the_depression_table_the_depression_is_left_out(raw):
 
 def test_units_on_the_river_get_its_name_and_unnamed_is_ignored(raw, names):
     raw_dir, _ = raw
-    feats = features(raw_dir, names, name=None)
+    feats = features(raw_dir, names)
     assert feats[0]["properties"]["name"] == "テスト本川"  # level 1 named by its main stem
     sub = [f["properties"]["name"] for f in feats if f["properties"]["level"] == 2]
     assert sub and "名称不明" not in sub

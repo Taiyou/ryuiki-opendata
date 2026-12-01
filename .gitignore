@@ -26,6 +26,8 @@ __pycache__/
 *.tiff
 *.pmtiles
 *.parquet
+# Test fixture: 15 rows cut from our own release (test/fixtures/make_fixture.py)
+!pkgs/catalog-factory/test/fixtures/watersheds-sample.parquet
 
 # Build output
 **/dist/

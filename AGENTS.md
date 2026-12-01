@@ -91,6 +91,7 @@ Each workspace package has its own `AGENTS.md`. **Read the relevant one before w
 
 - `pkgs/map-preview/AGENTS.md` — Vite + React + MapLibre viewer that overlays watershed GeoJSON outputs on a MapTiler base map; local dev, or a static Vercel deploy of `data/watersheds/`
 - `pkgs/generate-watershed-polygon/AGENTS.md` — Python/uv pipeline: J-FlwDir → nested watershed polygons + provisional IDs for all of Japan, and GeoParquet/PMTiles
+- `pkgs/catalog-factory/AGENTS.md` — remote MCP (Vercel Functions) for registering watershed data as private KUKAN drafts: the guide, the authoritative watershed polygon, and the caller's KUKAN token
 - `pkgs/watershed-api/AGENTS.md` — REST API (`/v0`) + MCP (`/mcp`, stdio) that resolve watershed IDs by ID, name and location; Vercel Functions reading the released PMTiles by Range
 
 ## Monorepo layout
@@ -102,6 +103,7 @@ pnpm <alias> <script>     # → pkgs/<name>   (aliases are added with each packa
 pnpm map-preview dev      # → pkgs/map-preview: http://localhost:5174
 pnpm generate-watershed-polygon build:japan    # → data/watersheds/japan/ (+ local out/japan/)
 pnpm watershed-api dev    # → pkgs/watershed-api: http://localhost:5175/v0/meta, /mcp
+pnpm catalog-factory dev  # → pkgs/catalog-factory: http://localhost:5176/mcp
 pnpm verify               # = scripts/verify.sh
 ```
 

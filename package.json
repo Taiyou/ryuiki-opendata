@@ -15,7 +15,8 @@
     "prepare": "lefthook install",
     "map-preview": "pnpm --filter @ryuiki/map-preview",
     "generate-watershed-polygon": "pnpm --filter @ryuiki/generate-watershed-polygon",
-    "watershed-api": "pnpm --filter @ryuiki/watershed-api"
+    "watershed-api": "pnpm --filter @ryuiki/watershed-api",
+    "catalog-factory": "pnpm --filter @ryuiki/catalog-factory"
   },
   "packageManager": "pnpm@10.15.0",
   "devDependencies": {

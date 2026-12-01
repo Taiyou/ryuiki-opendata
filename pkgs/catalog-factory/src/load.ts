@@ -18,8 +18,13 @@ import type { WatershedService } from "@ryuiki/watershed-api/src/service";
 import { asyncBufferFromFile, asyncBufferFromUrl } from "hyparquet";
 import { Factory } from "./factory";
 import { GeometryReader } from "./geometry";
+import type { KukanConfig } from "./writer";
 
-function make(watersheds: WatershedService, parquet?: string): Factory {
+function make(
+  watersheds: WatershedService,
+  parquet?: string,
+  kukan: KukanConfig | null = null,
+): Factory {
   const release = releaseInfo("watersheds.parquet");
   const location = parquet ?? process.env.WATERSHED_PARQUET ?? release.url;
   const reader = new GeometryReader(() =>
@@ -27,12 +32,24 @@ function make(watersheds: WatershedService, parquet?: string): Factory {
       ? asyncBufferFromUrl({ url: location })
       : asyncBufferFromFile(location),
   );
-  return new Factory(watersheds, reader, release);
+  return new Factory(watersheds, reader, release, kukan);
+}
+
+/** Read by the entry points only, so tests never pick up a shell's KUKAN. `KUKAN_URL` (e.g. https://kukan.example.jp) and `KUKAN_ORG` (the factory's organization name). */
+export function kukanConfig(
+  env: Record<string, string | undefined> = process.env,
+): KukanConfig | null {
+  const baseUrl = env.KUKAN_URL?.replace(/\/+$/, "");
+  if (!baseUrl) return null;
+  return { baseUrl, org: env.KUKAN_ORG || "ryuiki-opendata" };
 }
 
 /** The factory over inlined data files (the Vercel function). */
-export const factoryFromData = (data: ServiceData, parquet?: string) =>
-  make(serviceFromData(data), parquet);
+export const factoryFromData = (data: ServiceData, kukan: KukanConfig | null) =>
+  make(serviceFromData(data), undefined, kukan);
 
 /** The factory over the repo's data files (local server, tests). */
-export const loadFactory = (parquet?: string) => make(loadService(), parquet);
+export const loadFactory = (
+  parquet?: string,
+  kukan: KukanConfig | null = null,
+) => make(loadService(), parquet, kukan);

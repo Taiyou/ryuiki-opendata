@@ -12,6 +12,7 @@ import type {
 import type { Feature } from "geojson";
 import type { GeometryReader } from "./geometry";
 import { guideText } from "./guide";
+import type { KukanConfig } from "./writer";
 
 export const SERVER_NAME = "ryuiki-catalog-factory";
 export const SERVER_VERSION = "0.1.0";
@@ -24,6 +25,8 @@ export class Factory {
     readonly watersheds: WatershedService,
     private readonly geometry: GeometryReader,
     readonly parquet: ParquetRelease,
+    /** Where drafts are written; null when this deploy has no KUKAN configured. */
+    readonly kukan: KukanConfig | null = null,
   ) {}
 
   /** Value for the `clip_geometry` extra: which polygons a clip used. */
